@@ -13,7 +13,19 @@ def extract_text_from_docx(path: Path) -> str:
     return "\n".join(p.text for p in doc.paragraphs)
 
 
-def load_resume_text(path: str) -> str:
+def resolve_profile(name: str, profiles_dir: str = "profiles") -> Path:
+    base = Path(profiles_dir)
+    for ext in (".md", ".docx", ".txt"):
+        candidate = base / f"{name}{ext}"
+        if candidate.exists():
+            return candidate
+    raise FileNotFoundError(
+        f"No profile named '{name}' found in {profiles_dir}/ "
+        f"(looked for {name}.md, {name}.docx, {name}.txt)"
+    )
+
+
+def load_resume_text(path) -> str:
     p = Path(path)
     if not p.exists():
         raise FileNotFoundError(f"File not found: {path}")

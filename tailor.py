@@ -8,7 +8,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-from common import call_claude_json, load_resume_text
+from common import call_claude_json, load_resume_text, resolve_profile
 
 SYSTEM_PROMPT = """You are an expert resume writer helping a real candidate tailor their resume to a specific job listing.
 
@@ -116,20 +116,20 @@ def render_pdf(data: dict, output_path: Path) -> None:
 
 def main():
     parser = argparse.ArgumentParser(description="Generate a tailored, ATS-friendly resume PDF for a job listing.")
-    parser.add_argument("resume_path", help="Path to your master resume (.docx, .txt, or .md)")
+    parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
     parser.add_argument("job_listing_path", help="Path to the job listing text file")
-    parser.add_argument("-o", "--output", help="Output PDF path (default: output/<job_listing_stem>_resume.pdf)")
+    parser.add_argument("-o", "--output", help="Output PDF path (default: resumes/<profile>/<job_listing_stem>_resume.pdf)")
     args = parser.parse_args()
 
     try:
-        resume_text = load_resume_text(args.resume_path)
+        resume_text = load_resume_text(resolve_profile(args.profile))
         job_text = load_resume_text(args.job_listing_path)
     except (FileNotFoundError, ValueError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
     job_stem = Path(args.job_listing_path).stem
-    output_path = Path(args.output) if args.output else Path("output") / f"{job_stem}_resume.pdf"
+    output_path = Path(args.output) if args.output else Path("resumes") / args.profile / f"{job_stem}_resume.pdf"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:

@@ -3,7 +3,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from common import call_claude_json, load_resume_text
+from common import call_claude_json, load_resume_text, resolve_profile
 
 SYSTEM_PROMPT = """You are helping a real candidate draft answers to a job application's custom questions.
 
@@ -62,14 +62,14 @@ def build_user_content(resume_text: str, job_text: str, questions: list) -> str:
 
 def main():
     parser = argparse.ArgumentParser(description="Draft answers to a job application's custom questions.")
-    parser.add_argument("resume_path", help="Path to your master resume (.docx, .txt, or .md)")
+    parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
     parser.add_argument("job_listing_path", help="Path to the job listing text file")
     parser.add_argument("questions_path", help="Path to a text file with one question per line")
-    parser.add_argument("-o", "--output", help="Output text path (default: output/<questions_stem>_answers.txt)")
+    parser.add_argument("-o", "--output", help="Output text path (default: resumes/<profile>/<questions_stem>_answers.txt)")
     args = parser.parse_args()
 
     try:
-        resume_text = load_resume_text(args.resume_path)
+        resume_text = load_resume_text(resolve_profile(args.profile))
         job_text = load_resume_text(args.job_listing_path)
         questions = parse_questions(Path(args.questions_path))
     except (FileNotFoundError, ValueError) as e:
@@ -77,7 +77,7 @@ def main():
         sys.exit(1)
 
     questions_stem = Path(args.questions_path).stem
-    output_path = Path(args.output) if args.output else Path("output") / f"{questions_stem}_answers.txt"
+    output_path = Path(args.output) if args.output else Path("resumes") / args.profile / f"{questions_stem}_answers.txt"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:

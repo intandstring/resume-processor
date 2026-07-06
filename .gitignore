@@ -5,5 +5,9 @@ __pycache__/
 .env
 .idea/
 
-output/*
-!output/.gitkeep
+profiles/*
+!profiles/.gitkeep
+!profiles/example_profile.md
+
+resumes/*
+!resumes/.gitkeep
