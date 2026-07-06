@@ -40,7 +40,12 @@ SCORE_SYSTEM_PROMPT = """You are helping a job seeker assess how well their resu
 
 Rules:
 - Judge fit honestly based only on what's in the candidate's resume and the job listing text. Don't be generous just to be encouraging.
-- score is 0-100: how well the candidate's real, demonstrated experience matches this job's requirements.
+- score is 0-100 and must be calibrated to these bands so scores are comparable across different listings:
+  - 90-100: meets all core (must-have) requirements with direct, demonstrated evidence in the resume.
+  - 70-89: meets most core requirements; only minor or nice-to-have gaps.
+  - 50-69: meets some core requirements but has meaningful gaps on others.
+  - 30-49: weak fit; misses several core requirements.
+  - 0-29: largely unqualified for this role as written.
 - matched_strengths should cite specific, real experience from the resume that maps to this job's requirements.
 - gaps should call out requirements the resume doesn't clearly support. Be specific and honest instead of glossing over gaps.
 - Respond with JSON matching the provided schema.

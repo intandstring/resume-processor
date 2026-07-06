@@ -2,31 +2,40 @@
 
 ## What this is
 
-Resume Tailor Pipeline: four Python CLIs that use the Claude API to go from
+Resume Tailor Pipeline: six Python CLIs that use the Claude API to go from
 raw source documents to a job-tailored application.
 
 - `master_resume/build_profile.py` — synthesizes `profiles/<name>.md` from
   raw source docs (old resumes, LinkedIn export, project decks). Run rarely
-  (once, or when there's meaningfully new material).
-- `tailor.py` — tailored ATS-friendly resume PDF
-- `cover_letter.py` — tailored cover letter PDF
-- `answer_questions.py` — draft answers to custom application questions
+  (once, or when there's meaningfully new material). This is the one-time
+  (ish) step that produces the `profiles/<name>.md` all the others consume.
+- `add_job_listing.py` — ingests a job listing from a URL or local file,
+  distills it into `job_listings/<slug>.md`, and scores the profile's fit
+  against it (writes `resumes/<profile>/<slug>_match.{md,json}`).
+- `rank_jobs.py` — lists the scored listings for a profile, best match first
+  (reads the `_match.json` files `add_job_listing.py` wrote; no API calls).
+- `tailor.py` — tailored ATS-friendly resume PDF.
+- `cover_letter.py` — tailored cover letter PDF.
+- `answer_questions.py` — draft answers to custom application questions.
 
-The last three are run per job listing; `build_profile.py` is the one-time
-(ish) step that produces the `profiles/<name>.md` they all consume.
+`add_job_listing`, `tailor`, `cover_letter`, and `answer_questions` are run
+per job listing; `rank_jobs` is a read-only overview across listings.
 
 **Hard rule, enforced in every system prompt:** never fabricate employers,
 titles, dates, skills, or accomplishments. Only reorder/re-word/re-emphasize
 what's actually in the candidate's resume (or, for `build_profile.py`, what's
-actually in the source documents). Where the job listing wants something the
-resume doesn't support, flag it (`gap_notes` / `note` fields) instead of
-inventing it.
+actually in the source documents; for `add_job_listing.py`'s distill step,
+what's actually in the fetched posting). Where the job listing wants something
+the resume doesn't support, flag it (`gap_notes` / `gaps` / `note` fields)
+instead of inventing it.
 
-**Out of scope, don't add:** job-board scraping, a web UI, auto-submission.
+**Out of scope, don't add:** multi-listing job-board crawling, a web UI,
+auto-submission. (Fetching a *single* listing by URL is in scope — that's what
+`add_job_listing.py` does — but crawling a board's search results is not.)
 
 ## Architecture
 
-- `common.py` — shared helpers used by all three CLIs:
+- `common.py` — shared helpers used by all the CLIs:
   - `resolve_profile(name)` — looks up `profiles/<name>.{md,docx,txt}`
   - `load_resume_text(path)` — reads `.md`/`.txt` directly, `.docx` via `python-docx`
   - `get_client()` — builds an `anthropic.Anthropic()` client; raises `RuntimeError`
@@ -34,7 +43,8 @@ inventing it.
   - `call_claude_json(system_prompt, user_content, schema, max_tokens)` — uses
     `output_config: {"format": {"type": "json_schema", "schema": ...}}` for
     guaranteed structured output (not manual markdown-fence stripping)
-  - `call_claude_text(...)` — plain text completion (used for cover letters)
+  - `call_claude_text(...)` — plain text completion (used for cover letters
+    and `build_profile.py`)
 - Model: `claude-opus-4-8` (`common.MODEL`). Don't downgrade without being
   asked explicitly.
 - `ANTHROPIC_API_KEY` comes from the environment or a local `.env` file
@@ -42,6 +52,29 @@ inventing it.
   Never hardcode a key or read it from anywhere else.
 - PDFs are rendered with `reportlab` (`SimpleDocTemplate` + `Paragraph`),
   single-column, no tables — keeps them ATS-parseable.
+
+## add_job_listing.py / rank_jobs.py (listing-intake + ranking stage)
+
+- `add_job_listing.py` — takes a job listing `source` (a `http(s)://` URL or a
+  local `.html`/`.txt`/`.md` file) plus `--profile`, and:
+  1. Loads the source. URLs are fetched with `requests` (15s timeout, 3MB cap,
+     HTML content-type required) and stripped to text with BeautifulSoup
+     (`html_to_text`, capped at 15k chars); `.html` files go through the same
+     stripper; other files use `common.load_resume_text`.
+  2. Distills the raw text into structured markdown via `call_claude_json`
+     (`DISTILL_SCHEMA`: `title`, `company`, `markdown`) and writes it to
+     `job_listings/<slug>.md`. `slug` comes from the URL path segment / netloc
+     or the local filename (`slug_for_source`).
+  3. Scores profile-vs-listing fit via a second `call_claude_json`
+     (`MATCH_SCHEMA`: `score` 0–100, `summary`, `matched_strengths`, `gaps`)
+     and writes `resumes/<profile>/<slug>_match.md` (human-readable) and
+     `_match.json` (machine-readable, consumed by `rank_jobs.py`).
+  - Re-running reuses the existing `job_listings/<slug>.md` (skips the fetch +
+    distill call) unless `--force` is passed; it always re-scores.
+- `rank_jobs.py` — globs `resumes/<profile>/*_match.json`, sorts by `score`
+  descending, and prints a ranked list. Makes **no** Claude/network calls.
+- These two live at the repo root (not under `master_resume/`) and `import
+  common` directly, since the root is already on `sys.path` when run from there.
 
 ## master_resume/ (profile-building stage)
 
@@ -84,10 +117,13 @@ Multiple people can share this repo without touching each other's files:
 - `job_listings/` and `questions/` are shared across profiles (a job listing
   is the same regardless of who's applying).
 
-Default output paths (overridable with `-o`):
+Default output paths (`-o` overrides the PDF/txt outputs; `add_job_listing.py`
+paths are derived from the slug and not overridable):
 - `resumes/<profile>/<job_listing_stem>_resume.pdf`
 - `resumes/<profile>/<job_listing_stem>_cover_letter.pdf`
 - `resumes/<profile>/<questions_stem>_answers.txt`
+- `resumes/<profile>/<slug>_match.md` and `<slug>_match.json`
+- `job_listings/<slug>.md` — distilled listing (shared across profiles)
 
 ## Conventions to preserve
 
@@ -117,11 +153,17 @@ master_resume/         profile-building stage (step 0)
   build_profile.py       synthesizes profiles/<name>.md from source docs
   extract.py              pdf/docx/pptx/txt/md text extraction
   sources/                raw source documents (gitignored contents)
+add_job_listing.py    fetch/distill a listing (URL or file) + score profile fit
+rank_jobs.py           list scored listings for a profile, best match first
 tailor.py             tailored resume PDF CLI
 cover_letter.py        tailored cover letter PDF CLI
 answer_questions.py    draft Q&A answers CLI
 profiles/              one master resume per person (gitignored contents)
-job_listings/           pasted-in job descriptions, shared across profiles
+job_listings/           distilled/pasted-in job descriptions, shared across profiles
 questions/              custom application question files, shared across profiles
 resumes/                generated output, namespaced per profile (gitignored contents)
 ```
+
+Key dependencies (`requirements.txt`): `anthropic`, `python-docx`, `reportlab`,
+`python-dotenv`, `pypdf`, `python-pptx`, and — for `add_job_listing.py`'s URL
+fetch — `requests` and `beautifulsoup4`.

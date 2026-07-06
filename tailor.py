@@ -18,6 +18,11 @@ Rules:
 - Within each role, reorder bullets so the ones most relevant to this job listing come first.
 - Mirror the job listing's terminology only where it is genuinely supported by the candidate's real experience.
 - If the job listing wants something the resume doesn't clearly demonstrate, note it in gap_notes instead of inventing it.
+
+Length and formatting (this renders to a single-column, ATS-parseable PDF):
+- Target a one-page resume for candidates with under ~10 years of experience, two pages otherwise. Drop or trim the least relevant real bullets to fit rather than padding.
+- Keep each bullet to 1-2 lines. Start every bullet with a strong past-tense action verb and quantify impact where the candidate's real experience supports it (never invent numbers).
+- Keep the summary to 2-3 sentences focused on this job listing.
 - Respond with the tailored resume as JSON matching the provided schema.
 """
 
