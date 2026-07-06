@@ -145,65 +145,52 @@ def render_match_markdown(data: dict, title: str, company: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Distill a job listing (URL or local file) into markdown and score it against a profile."
-    )
-    parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
-    parser.add_argument("source", help="Job listing URL, or path to a local .html/.txt/.md file")
-    parser.add_argument(
-        "--force", action="store_true", help="Re-fetch and re-distill even if the job listing was already saved"
-    )
-    args = parser.parse_args()
+def title_company_from_markdown(job_text: str) -> tuple[str, str]:
+    """Recover title/company from an already-distilled job_listings/<slug>.md."""
+    title, company = "Unknown title", "Unknown company"
+    first_line = job_text.splitlines()[0] if job_text.splitlines() else ""
+    if first_line.startswith("# "):
+        title = first_line[2:].strip()
+    company_match = re.search(r"^\*\*Company:\*\*\s*(.+)$", job_text, re.MULTILINE)
+    if company_match:
+        company = company_match.group(1).strip()
+    return title, company
 
-    slug = slug_for_source(args.source)
+
+def add_listing(profile: str, source: str, force: bool = False) -> dict:
+    """Distill a job listing (URL or local file) and score it against a profile.
+
+    Shared by the CLI and the web app. Reuses an existing job_listings/<slug>.md
+    (skipping the fetch + distill call) unless force is passed; always re-scores.
+    Returns a result dict with keys: slug, title, company, score,
+    job_listing_path, match_md_path, match_json_path, reused.
+
+    Raises FileNotFoundError/ValueError on bad inputs or fetch failures, and
+    RuntimeError on a missing API key / API error — callers handle those.
+    """
+    slug = slug_for_source(source)
     job_listings_dir = Path("job_listings")
     job_listing_path = job_listings_dir / f"{slug}.md"
 
-    try:
-        profile_text = load_resume_text(resolve_profile(args.profile))
-    except (FileNotFoundError, ValueError) as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
+    profile_text = load_resume_text(resolve_profile(profile))
 
-    if job_listing_path.exists() and not args.force:
-        print(f"Using existing {job_listing_path} (pass --force to re-fetch)")
-        try:
-            job_text = load_resume_text(job_listing_path)
-        except (FileNotFoundError, ValueError) as e:
-            print(f"Error: {e}", file=sys.stderr)
-            sys.exit(1)
-        title, company = "Unknown title", "Unknown company"
-        first_line = job_text.splitlines()[0] if job_text.splitlines() else ""
-        if first_line.startswith("# "):
-            title = first_line[2:].strip()
-        company_match = re.search(r"^\*\*Company:\*\*\s*(.+)$", job_text, re.MULTILINE)
-        if company_match:
-            company = company_match.group(1).strip()
+    reused = job_listing_path.exists() and not force
+    if reused:
+        job_text = load_resume_text(job_listing_path)
+        title, company = title_company_from_markdown(job_text)
     else:
-        try:
-            source_text = load_source_text(args.source)
-        except (FileNotFoundError, ValueError) as e:
-            print(f"Error: {e}", file=sys.stderr)
-            sys.exit(1)
-
-        try:
-            distilled = call_claude_json(
-                DISTILL_SYSTEM_PROMPT,
-                f"RAW JOB POSTING TEXT:\n{source_text}",
-                DISTILL_SCHEMA,
-            )
-        except RuntimeError as e:
-            print(f"Error: {e}", file=sys.stderr)
-            sys.exit(1)
-
+        source_text = load_source_text(source)
+        distilled = call_claude_json(
+            DISTILL_SYSTEM_PROMPT,
+            f"RAW JOB POSTING TEXT:\n{source_text}",
+            DISTILL_SCHEMA,
+        )
         title, company = distilled["title"], distilled["company"]
         job_listings_dir.mkdir(parents=True, exist_ok=True)
         job_listing_path.write_text(
             f"# {title}\n\n**Company:** {company}\n\n{distilled['markdown']}\n", encoding="utf-8"
         )
         job_text = distilled["markdown"]
-        print(f"Job listing saved to {job_listing_path}")
 
     try:
         match_data = call_claude_json(
@@ -212,13 +199,11 @@ def main():
             MATCH_SCHEMA,
         )
     except RuntimeError as e:
-        print(
-            f"Job listing saved to {job_listing_path}, but scoring failed: {e}",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        # The listing markdown is already on disk; make that clear so a retry
+        # (which reuses it) is cheaper.
+        raise RuntimeError(f"Job listing saved to {job_listing_path}, but scoring failed: {e}")
 
-    match_dir = Path("resumes") / args.profile
+    match_dir = Path("resumes") / profile
     match_dir.mkdir(parents=True, exist_ok=True)
     match_md_path = match_dir / f"{slug}_match.md"
     match_json_path = match_dir / f"{slug}_match.json"
@@ -238,7 +223,40 @@ def main():
         encoding="utf-8",
     )
 
-    print(f"Match score ({match_data['score']}/100) written to {match_md_path}")
+    return {
+        "slug": slug,
+        "title": title,
+        "company": company,
+        "score": match_data["score"],
+        "job_listing_path": job_listing_path,
+        "match_md_path": match_md_path,
+        "match_json_path": match_json_path,
+        "reused": reused,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Distill a job listing (URL or local file) into markdown and score it against a profile."
+    )
+    parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
+    parser.add_argument("source", help="Job listing URL, or path to a local .html/.txt/.md file")
+    parser.add_argument(
+        "--force", action="store_true", help="Re-fetch and re-distill even if the job listing was already saved"
+    )
+    args = parser.parse_args()
+
+    try:
+        result = add_listing(args.profile, args.source, force=args.force)
+    except (FileNotFoundError, ValueError, RuntimeError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    if result["reused"]:
+        print(f"Using existing {result['job_listing_path']} (pass --force to re-fetch)")
+    else:
+        print(f"Job listing saved to {result['job_listing_path']}")
+    print(f"Match score ({result['score']}/100) written to {result['match_md_path']}")
 
 
 if __name__ == "__main__":

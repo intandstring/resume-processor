@@ -15,12 +15,13 @@ CLIs, and a local web UI (`app.py`) on top of the same code.
 Step 0 is rare — you build your master profile once (and re-run it only when
 you have meaningfully new material). Steps 1–4 are what you run per job.
 
-**Two ways to drive it:** use the **CLI** to build your profile and to ingest
-+ score new job listings, and the **web UI** to work everything after a listing
-is scored — triage the ranked board, track application status and notes, tweak
-your profile, and generate/download the résumé, cover letter, and answers from
-your browser. Both share the same code and write the same files, so you can mix
-and match freely. See [CLI vs web UI](#cli-vs-web-ui) below.
+**Two ways to drive it:** use the **CLI** to build your profile (and to ingest
+listings from a local file), and the **web UI** to run everything else from your
+browser — paste a listing URL to add and score it, triage the ranked board,
+track application status and notes, tweak your profile, and generate/download
+the résumé, cover letter, and answers. Both share the same code and write the
+same files, so you can mix and match freely. See
+[CLI vs web UI](#cli-vs-web-ui) below.
 
 Everything Claude writes is grounded in the profile's real resume — it
 reorders, re-words, and re-emphasizes real material to match each job
@@ -190,10 +191,16 @@ API-key-backed calls, so keep it on your own machine and don't expose it.
 
 What you can do in it:
 
+- **Add a listing by URL** — paste a job posting URL into the box on the
+  dashboard and hit **Add & score**; it fetches, distills, and scores the
+  listing (same as `add_job_listing.py`), then drops you on its detail page.
+  This spends API credits and takes ~10–40s. It accepts URLs only — for a saved
+  `.html`/`.txt`/`.md` file, use the CLI. A "re-fetch" checkbox maps to the
+  CLI's `--force`.
 - **Ranked dashboard** (`/<profile>/jobs`) — every scored listing for a
   profile, best match first, colored by score. This reads the same
-  `_match.json` files `add_job_listing.py` writes, so a listing only appears
-  here **after** you've scored it from the CLI.
+  `_match.json` files the scorer writes, whether you added the listing from the
+  browser or the CLI.
 - **Track each application** — set a status (Not started → Applied →
   Interviewing → Offer / Rejected), an applied date, and free-text notes per
   job. This is the one thing the web UI stores that the CLI doesn't: it lives
@@ -213,9 +220,10 @@ The generate buttons run the exact same code as `tailor.py`,
 `resumes/<profile>/` paths — so a résumé you generate in the browser is
 identical to one from the CLI, and vice versa.
 
-The web UI does **not** ingest new listings — there's no add-a-URL screen yet.
-Adding and scoring a listing is still a CLI step (`add_job_listing.py`); once
-scored, it shows up on the dashboard.
+The web UI can now add a listing from a **URL** (the box on the dashboard).
+Adding one from a saved **local file** (`.html`/`.txt`/`.md`) is still a CLI
+step (`add_job_listing.py`); either way, once scored it shows up on the
+dashboard.
 
 ## CLI vs web UI
 
@@ -226,15 +234,17 @@ labor:
 | --- | --- | --- |
 | Build/rebuild your master profile from raw docs | **CLI** — `build_profile.py` | No web screen for this; it's a rare one-off. |
 | Small edits to an existing profile | **Either** | Web textarea for quick tweaks; your editor for big rewrites. |
-| Ingest + score a new job listing (URL or file) | **CLI** — `add_job_listing.py` | Only the CLI can fetch/distill/score a new listing. |
+| Ingest + score a new job listing from a **URL** | **Either** | Paste the URL on the dashboard, or run `add_job_listing.py`. |
+| Ingest + score a listing from a **local file** | **CLI** — `add_job_listing.py` | Web intake takes URLs only; files go through the CLI. |
 | See listings ranked by fit | **Either** | `rank_jobs.py` for a quick terminal list; the dashboard for a richer view. |
 | Track application status + notes | **Web UI** | The CLI has no notion of status/notes — this is web-only state. |
 | Generate résumé / cover letter / answers | **Either** | Same code both ways; browser is handier when juggling several docs. |
 | Scripting / automation / running headless | **CLI** | Composable, no browser needed. |
 
-A common rhythm: score listings in the terminal (`add_job_listing.py`), then
-live in the browser to triage the board, generate documents, and keep notes on
-where each application stands.
+A common rhythm: live in the browser — paste listing URLs to add and score
+them, triage the board, generate documents, and keep notes on where each
+application stands — and drop to the terminal for local-file listings, bulk
+scripting, or rebuilding your profile.
 
 ## Project layout
 

@@ -27,6 +27,7 @@ from flask import (
 )
 
 import tracker
+from add_job_listing import add_listing, is_url
 from answer_questions import generate_answers, parse_questions_text
 from cover_letter import TONE_GUIDANCE, generate_cover_letter
 from rank_jobs import load_ranked
@@ -119,6 +120,32 @@ def jobs(profile: str):
     return render_template(
         "jobs.html", profile=profile, rows=rows, statuses=tracker.STATUSES
     )
+
+
+@app.route("/<profile>/jobs/add", methods=["POST"])
+def add_job(profile: str):
+    """Fetch, distill, and score a single job listing URL (spends API credits).
+
+    Web intake accepts URLs only; the CLI still handles local files. Reuses the
+    add_job_listing.py core rather than reimplementing the pipeline.
+    """
+    require_profile(profile)
+    source = (request.form.get("url") or "").strip()
+    force = bool(request.form.get("force"))
+    if not is_url(source):
+        flash("Enter a job listing URL starting with http:// or https://", "error")
+        return redirect(url_for("jobs", profile=profile))
+    try:
+        result = add_listing(profile, source, force=force)
+        flash(
+            f"Added: {result['title']} — {result['company']} "
+            f"(match {result['score']}/100)",
+            "success",
+        )
+        return redirect(url_for("job_detail", profile=profile, slug=result["slug"]))
+    except (FileNotFoundError, ValueError, RuntimeError) as e:
+        flash(str(e), "error")
+        return redirect(url_for("jobs", profile=profile))
 
 
 @app.route("/<profile>/jobs/<slug>/track", methods=["POST"])

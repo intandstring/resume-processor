@@ -4,8 +4,25 @@
   &nbsp;·&nbsp;<a href="{{ url_for('profile_view', profile=profile) }}">edit profile</a>{% endblock %}
 {% block body %}
   <h1>Ranked jobs for {{ profile }}</h1>
+
+  <div class="card" style="margin-bottom:20px">
+    <form method="post" action="{{ url_for('add_job', profile=profile) }}"
+          style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
+      <input type="url" name="url" placeholder="https://… job listing URL"
+             required style="flex:1; min-width:280px">
+      <label class="muted" style="display:flex; gap:4px; align-items:center">
+        <input type="checkbox" name="force" value="1"> re-fetch
+      </label>
+      <button type="submit">Add &amp; score</button>
+    </form>
+    <p class="muted" style="margin:8px 0 0; font-size:12px">
+      Fetches and scores one listing you supply — no crawling, no auto-submit.
+      Spends API credits (~10–40s).
+    </p>
+  </div>
+
   {% if not rows %}
-    <p class="muted">No scored listings yet. Run <code>add_job_listing.py --profile {{ profile }} &lt;url&gt;</code> first.</p>
+    <p class="muted">No scored listings yet — paste a job listing URL above to add your first.</p>
   {% else %}
     <table>
       <thead>
