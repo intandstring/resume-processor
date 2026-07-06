@@ -31,14 +31,22 @@
     </div>
   {% else %}
     <div class="table-card">
-      <table>
+      <table id="jobs-table">
         <thead>
-          <tr><th>Score</th><th>Role</th><th>Status &amp; notes</th></tr>
+          <tr>
+            <th><button type="button" class="sort-btn" data-sort-col="0" data-sort-type="number">Score <span class="sort-ind"></span></button></th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Applied</th>
+            <th>Notes</th>
+            <th></th>
+            <th></th>
+          </tr>
         </thead>
         <tbody>
           {% for r in rows %}
             <tr>
-              <td>
+              <td data-sort-value="{{ r.score }}">
                 <span class="score {{ 'high' if r.score >= 70 else 'mid' if r.score >= 50 else 'low' }}">
                   {{ r.score }}<span class="of">/100</span>
                 </span>
@@ -46,22 +54,27 @@
               <td>
                 <strong>{{ r.title }}</strong><br>
                 <span class="muted">{{ r.company }}</span><br>
-                <span class="muted" style="font-size:0.75rem">{{ r.slug }}</span><br>
-                <a class="link-open" href="{{ url_for('job_detail', profile=profile, slug=r.slug) }}">Open →</a>
+                <span class="muted" style="font-size:0.75rem">{{ r.slug }}</span>
+                <form id="track-{{ r.slug }}" method="post" action="{{ url_for('track', profile=profile, slug=r.slug) }}"></form>
               </td>
               <td>
-                <form method="post" action="{{ url_for('track', profile=profile, slug=r.slug) }}">
-                  <div class="row">
-                    <select name="status" style="width:auto; margin:0">
-                      {% for s in statuses %}
-                        <option value="{{ s }}" {{ 'selected' if s == r.status }}>{{ s }}</option>
-                      {% endfor %}
-                    </select>
-                    <input type="date" name="applied_date" value="{{ r.applied_date or '' }}" style="width:auto; margin:0">
-                  </div>
-                  <textarea name="notes" rows="2" placeholder="Notes…">{{ r.notes }}</textarea>
-                  <button type="submit" class="secondary small" style="width:auto; margin:0">Save</button>
-                </form>
+                <select name="status" form="track-{{ r.slug }}" style="width:100%; margin:0">
+                  {% for s in statuses %}
+                    <option value="{{ s }}" {{ 'selected' if s == r.status }}>{{ s }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td>
+                <input type="date" name="applied_date" form="track-{{ r.slug }}" value="{{ r.applied_date or '' }}" style="width:100%; margin:0">
+              </td>
+              <td class="notes-cell">
+                <textarea name="notes" form="track-{{ r.slug }}" rows="2" placeholder="Notes…">{{ r.notes }}</textarea>
+              </td>
+              <td>
+                <button type="submit" form="track-{{ r.slug }}" class="secondary small" style="width:auto; margin:0">Save</button>
+              </td>
+              <td class="open-cell">
+                <a class="link-open" href="{{ url_for('job_detail', profile=profile, slug=r.slug) }}">Open →</a>
               </td>
             </tr>
           {% endfor %}
@@ -69,4 +82,28 @@
       </table>
     </div>
   {% endif %}
+{% endblock %}
+{% block scripts %}
+  <script>
+    (function () {
+      const table = document.getElementById("jobs-table");
+      if (!table) return;
+      const tbody = table.tBodies[0];
+      const btn = table.querySelector(".sort-btn");
+      const ind = btn.querySelector(".sort-ind");
+      let asc = false; // rows arrive best-first (desc); first click flips to asc
+      btn.addEventListener("click", function () {
+        const col = Number(btn.dataset.sortCol);
+        const rows = Array.from(tbody.rows);
+        rows.sort(function (a, b) {
+          const av = Number(a.cells[col].dataset.sortValue);
+          const bv = Number(b.cells[col].dataset.sortValue);
+          return asc ? av - bv : bv - av;
+        });
+        rows.forEach(function (r) { tbody.appendChild(r); });
+        ind.textContent = asc ? "▲" : "▼";
+        asc = !asc;
+      });
+    })();
+  </script>
 {% endblock %}
