@@ -38,7 +38,7 @@ body {
   background: var(--app-bg);
 }
 
-.container { max-width: 1080px; }
+.container { max-width: 1280px; }
 
 /* ---- Header ------------------------------------------------------------- */
 .app-header {
@@ -119,6 +119,7 @@ h2 { font-size: 1.15rem; letter-spacing: -0.01em; }
   border: 1px solid var(--app-border);
   border-radius: var(--pico-border-radius);
   overflow: hidden;
+  overflow-x: auto;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 .table-card table { margin-bottom: 0; }
@@ -148,6 +149,39 @@ button, [role="button"], .btn { --pico-border-radius: 10px; }
 button.secondary.small, .btn.small { padding: 0.25rem 0.6rem; font-size: 0.82rem; }
 
 .link-open { font-weight: 600; text-decoration: none; }
+
+/* Fixed layout with explicit widths on every column except Notes, so Notes
+   absorbs all remaining table width and becomes the wide column. */
+#jobs-table { table-layout: fixed; width: 100%; }
+#jobs-table th:nth-child(1) { width: 4.5rem; }  /* Score */
+#jobs-table th:nth-child(2) { width: 13rem; }   /* Role */
+#jobs-table th:nth-child(3) { width: 11rem; }   /* Status (fit "Not started" + arrow) */
+#jobs-table th:nth-child(4) { width: 11.5rem; } /* Applied (date field + calendar icon) */
+/* Notes (col 5) has no width → takes the remaining space */
+#jobs-table th:nth-child(6) { width: 4.5rem; }  /* Save */
+#jobs-table th:nth-child(7) { width: 5.5rem; }  /* Open */
+
+/* Keep the form controls inside their fixed cells (date inputs have a wide
+   intrinsic min-width that would otherwise overflow into Notes). */
+#jobs-table select,
+#jobs-table input[type="date"],
+.notes-cell textarea { width: 100%; min-width: 0; margin: 0; }
+.notes-cell textarea { resize: vertical; }
+.open-cell { white-space: nowrap; text-align: right; }
+
+.sort-btn {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.sort-btn:hover { color: var(--pico-primary); }
+.sort-ind { font-size: 0.7em; }
 
 /* ---- Flash messages ----------------------------------------------------- */
 .flashes { margin-bottom: 1.25rem; display: grid; gap: 0.5rem; }

@@ -6,7 +6,7 @@
   <li class="crumb-sep">/</li>
   <li><a href="{{ url_for('jobs', profile=profile) }}">jobs</a></li>
   <li class="crumb-sep">/</li>
-  <li>{{ slug }}</li>
+  <li>{{ match.company if match and match.company else slug }}</li>
 {% endblock %}
 {% block body %}
   <h1>
