@@ -1,0 +1,6 @@
+# One question per line. Lines starting with # are comments and are ignored.
+# Add an optional word limit with [N words] at the end of a question.
+
+Why do you want to work at this company? [150 words]
+Describe a challenging project you worked on and how you handled it. [250 words]
+What are you looking for in your next role?

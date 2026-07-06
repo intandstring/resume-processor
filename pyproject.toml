@@ -1,0 +1,10 @@
+[project]
+name = "resume-processer"
+version = "0.1.0"
+description = "CLI tool that tailors a resume, cover letter, and application answers to a specific job listing using Claude"
+requires-python = ">=3.9"
+dependencies = [
+    "anthropic>=0.40.0",
+    "python-docx>=1.1.0",
+    "reportlab>=4.0.0",
+]
