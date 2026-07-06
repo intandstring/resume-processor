@@ -1,6 +1,7 @@
 # resume-processer
 
-A small CLI pipeline that helps you tailor job applications:
+A pipeline that helps you tailor job applications, usable two ways: a set of
+CLIs, and a local web UI (`app.py`) on top of the same code.
 
 0. (Optional, one-time-ish) Synthesize a master resume profile from your raw
    documents (old resumes, LinkedIn export, project decks) — `master_resume/build_profile.py`
@@ -13,6 +14,13 @@ A small CLI pipeline that helps you tailor job applications:
 
 Step 0 is rare — you build your master profile once (and re-run it only when
 you have meaningfully new material). Steps 1–4 are what you run per job.
+
+**Two ways to drive it:** use the **CLI** to build your profile and to ingest
++ score new job listings, and the **web UI** to work everything after a listing
+is scored — triage the ranked board, track application status and notes, tweak
+your profile, and generate/download the résumé, cover letter, and answers from
+your browser. Both share the same code and write the same files, so you can mix
+and match freely. See [CLI vs web UI](#cli-vs-web-ui) below.
 
 Everything Claude writes is grounded in the profile's real resume — it
 reorders, re-words, and re-emphasizes real material to match each job
@@ -166,6 +174,68 @@ you can add an optional word limit with `[N words]` — see
 Run `rank_jobs.py --profile <you>` any time you want to see all scored
 listings ranked best-to-worst.
 
+## Web UI
+
+A local, single-user Flask app that wraps the same pipeline in a browser, so
+you can triage listings, track applications, and generate documents without
+retyping CLI commands.
+
+```bash
+source .venv/bin/activate
+flask --app app run          # then open http://127.0.0.1:5000
+```
+
+It binds to `127.0.0.1` on purpose — it holds your resume data and triggers
+API-key-backed calls, so keep it on your own machine and don't expose it.
+
+What you can do in it:
+
+- **Ranked dashboard** (`/<profile>/jobs`) — every scored listing for a
+  profile, best match first, colored by score. This reads the same
+  `_match.json` files `add_job_listing.py` writes, so a listing only appears
+  here **after** you've scored it from the CLI.
+- **Track each application** — set a status (Not started → Applied →
+  Interviewing → Offer / Rejected), an applied date, and free-text notes per
+  job. This is the one thing the web UI stores that the CLI doesn't: it lives
+  in a local SQLite file (`app.db`, gitignored). Re-scoring a listing updates
+  its score without wiping your status/notes.
+- **Job detail page** (click *Open →*) — the distilled listing and match
+  breakdown side by side, plus buttons to generate the résumé, cover letter
+  (pick a tone), and question answers (paste the questions in). Generated
+  files are listed with download links. Each generate button calls Claude and
+  takes ~10–40s, during which the page pauses.
+- **Edit your profile** (`/<profile>/profile`) — view and tweak a `.md`/`.txt`
+  profile in the browser and save it back in place. (`.docx` profiles are
+  read-only here — edit those in Word.)
+
+The generate buttons run the exact same code as `tailor.py`,
+`cover_letter.py`, and `answer_questions.py`, and write to the same
+`resumes/<profile>/` paths — so a résumé you generate in the browser is
+identical to one from the CLI, and vice versa.
+
+The web UI does **not** ingest new listings — there's no add-a-URL screen yet.
+Adding and scoring a listing is still a CLI step (`add_job_listing.py`); once
+scored, it shows up on the dashboard.
+
+## CLI vs web UI
+
+Both hit the same files, so use whichever fits the moment. Rough division of
+labor:
+
+| Task | Use | Why |
+| --- | --- | --- |
+| Build/rebuild your master profile from raw docs | **CLI** — `build_profile.py` | No web screen for this; it's a rare one-off. |
+| Small edits to an existing profile | **Either** | Web textarea for quick tweaks; your editor for big rewrites. |
+| Ingest + score a new job listing (URL or file) | **CLI** — `add_job_listing.py` | Only the CLI can fetch/distill/score a new listing. |
+| See listings ranked by fit | **Either** | `rank_jobs.py` for a quick terminal list; the dashboard for a richer view. |
+| Track application status + notes | **Web UI** | The CLI has no notion of status/notes — this is web-only state. |
+| Generate résumé / cover letter / answers | **Either** | Same code both ways; browser is handier when juggling several docs. |
+| Scripting / automation / running headless | **CLI** | Composable, no browser needed. |
+
+A common rhythm: score listings in the terminal (`add_job_listing.py`), then
+live in the browser to triage the board, generate documents, and keep notes on
+where each application stands.
+
 ## Project layout
 
 ```
@@ -180,11 +250,18 @@ resumes/        generated output, namespaced per profile (gitignored contents)
                   includes <slug>_match.md / .json from add_job_listing.py
 add_job_listing.py   fetches/distills a job listing and scores it against a profile
 rank_jobs.py          lists a profile's scored listings, best match first
+tailor.py             tailored résumé PDF
+cover_letter.py       tailored cover letter PDF
+answer_questions.py   drafts answers to custom application questions
+app.py                local Flask web UI over the whole pipeline
+tracker.py            SQLite layer for the web UI's application status + notes
+templates/            Jinja templates for the web UI
+app.db                web UI's tracking database (gitignored, auto-created)
 ```
 
 ## Out of scope
 
-`add_job_listing.py` fetches one job posting URL at a time that you give it
-— it does not crawl or search job boards, provide a web UI, or auto-submit
-applications. You still supply each listing and review every output
-yourself.
+`add_job_listing.py` fetches one job posting URL at a time that you give it —
+it does not crawl or search job boards, and nothing here auto-submits
+applications. The web UI is a local, single-user tool, not a hosted service.
+You still supply each listing and review every output yourself.

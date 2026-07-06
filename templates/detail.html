@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ match.title if match else slug }} · {{ profile }}{% endblock %}
+{% block nav %}<span class="muted">/ {{ profile }} /</span>
+  <a href="{{ url_for('jobs', profile=profile) }}">jobs</a>
+  <span class="muted">/ {{ slug }}</span>{% endblock %}
+{% block body %}
+  <h1>
+    {{ match.title if match else slug }}
+    {% if match %}<span class="muted">— {{ match.company }}</span>{% endif %}
+  </h1>
+  {% if match %}
+    <p>
+      <span class="score {{ 'high' if match.score >= 70 else 'mid' if match.score >= 50 else 'low' }}">
+        {{ match.score }}</span><span class="muted">/100 fit</span>
+      &nbsp;·&nbsp; <span class="muted">Status: {{ status }}{% if applied_date %}, applied {{ applied_date }}{% endif %}</span>
+    </p>
+  {% endif %}
+
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start;">
+    <div>
+      <h2 style="font-size:16px;">Generate documents</h2>
+      <p class="muted" style="font-size:13px;">Each button calls the Claude API and takes ~10–40s — the page will pause while it runs.</p>
+
+      <div class="card" style="margin-bottom:12px;">
+        <strong>Tailored résumé</strong>
+        <form method="post" action="{{ url_for('gen_resume', profile=profile, slug=slug) }}" style="margin-top:8px;">
+          <button type="submit">Generate résumé PDF</button>
+        </form>
+      </div>
+
+      <div class="card" style="margin-bottom:12px;">
+        <strong>Cover letter</strong>
+        <form method="post" action="{{ url_for('gen_cover_letter', profile=profile, slug=slug) }}" style="margin-top:8px;">
+          <label>Tone
+            <select name="tone">
+              {% for t in tones %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+            </select>
+          </label>
+          <button type="submit">Generate cover letter PDF</button>
+        </form>
+      </div>
+
+      <div class="card" style="margin-bottom:12px;">
+        <strong>Application questions</strong>
+        <form method="post" action="{{ url_for('gen_answers', profile=profile, slug=slug) }}" style="margin-top:8px;">
+          <textarea name="questions" rows="5" placeholder="One question per line…"></textarea>
+          <p><button type="submit">Draft answers</button></p>
+        </form>
+      </div>
+
+      <h2 style="font-size:16px;">Generated files</h2>
+      {% if docs %}
+        <ul class="plain">
+          {% for d in docs %}
+            <li>{{ d.label }} — <a href="{{ url_for('download', profile=profile, filename=d.filename) }}">{{ d.filename }}</a></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">Nothing generated yet.</p>
+      {% endif %}
+    </div>
+
+    <div>
+      {% if match_md %}
+        <h2 style="font-size:16px;">Match breakdown</h2>
+        <div class="card" style="white-space:pre-wrap; font-size:13px;">{{ match_md }}</div>
+      {% endif %}
+      <h2 style="font-size:16px; margin-top:16px;">Job listing</h2>
+      <div class="card" style="white-space:pre-wrap; font-size:13px; max-height:420px; overflow:auto;">{{ listing_md }}</div>
+    </div>
+  </div>
+{% endblock %}
