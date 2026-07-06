@@ -1,60 +1,70 @@
 {% extends "base.html" %}
 {% block title %}{{ match.title if match else slug }} · {{ profile }}{% endblock %}
-{% block nav %}<span class="muted">/ {{ profile }} /</span>
-  <a href="{{ url_for('jobs', profile=profile) }}">jobs</a>
-  <span class="muted">/ {{ slug }}</span>{% endblock %}
+{% block nav %}
+  <li class="crumb-sep">/</li>
+  <li>{{ profile }}</li>
+  <li class="crumb-sep">/</li>
+  <li><a href="{{ url_for('jobs', profile=profile) }}">jobs</a></li>
+  <li class="crumb-sep">/</li>
+  <li>{{ slug }}</li>
+{% endblock %}
 {% block body %}
   <h1>
     {{ match.title if match else slug }}
     {% if match %}<span class="muted">— {{ match.company }}</span>{% endif %}
   </h1>
   {% if match %}
-    <p>
+    <p class="row" style="margin-bottom:1.5rem">
       <span class="score {{ 'high' if match.score >= 70 else 'mid' if match.score >= 50 else 'low' }}">
-        {{ match.score }}</span><span class="muted">/100 fit</span>
-      &nbsp;·&nbsp; <span class="muted">Status: {{ status }}{% if applied_date %}, applied {{ applied_date }}{% endif %}</span>
+        {{ match.score }}<span class="of">/100</span>
+      </span>
+      <span class="muted">fit</span>
+      <span class="pill">{{ status }}</span>
+      {% if applied_date %}<span class="muted">applied {{ applied_date }}</span>{% endif %}
     </p>
   {% endif %}
 
-  <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start;">
+  <div class="two-col">
     <div>
-      <h2 style="font-size:16px;">Generate documents</h2>
-      <p class="muted" style="font-size:13px;">Each button calls the Claude API and takes ~10–40s — the page will pause while it runs.</p>
+      <h2>Generate documents</h2>
+      <p class="muted" style="font-size:0.85rem">Each button calls the Claude API and takes ~10–40s — the page will pause while it runs.</p>
 
-      <div class="card" style="margin-bottom:12px;">
+      <div class="card">
         <strong>Tailored résumé</strong>
-        <form method="post" action="{{ url_for('gen_resume', profile=profile, slug=slug) }}" style="margin-top:8px;">
-          <button type="submit">Generate résumé PDF</button>
+        <form method="post" action="{{ url_for('gen_resume', profile=profile, slug=slug) }}" style="margin-top:0.6rem">
+          <button type="submit" style="width:auto; margin:0">Generate résumé PDF</button>
         </form>
       </div>
 
-      <div class="card" style="margin-bottom:12px;">
+      <div class="card">
         <strong>Cover letter</strong>
-        <form method="post" action="{{ url_for('gen_cover_letter', profile=profile, slug=slug) }}" style="margin-top:8px;">
+        <form method="post" action="{{ url_for('gen_cover_letter', profile=profile, slug=slug) }}" style="margin-top:0.6rem">
           <label>Tone
             <select name="tone">
               {% for t in tones %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
             </select>
           </label>
-          <button type="submit">Generate cover letter PDF</button>
+          <button type="submit" style="width:auto; margin:0">Generate cover letter PDF</button>
         </form>
       </div>
 
-      <div class="card" style="margin-bottom:12px;">
+      <div class="card">
         <strong>Application questions</strong>
-        <form method="post" action="{{ url_for('gen_answers', profile=profile, slug=slug) }}" style="margin-top:8px;">
+        <form method="post" action="{{ url_for('gen_answers', profile=profile, slug=slug) }}" style="margin-top:0.6rem">
           <textarea name="questions" rows="5" placeholder="One question per line…"></textarea>
-          <p><button type="submit">Draft answers</button></p>
+          <button type="submit" style="width:auto; margin:0">Draft answers</button>
         </form>
       </div>
 
-      <h2 style="font-size:16px;">Generated files</h2>
+      <h2>Generated files</h2>
       {% if docs %}
-        <ul class="plain">
-          {% for d in docs %}
-            <li>{{ d.label }} — <a href="{{ url_for('download', profile=profile, filename=d.filename) }}">{{ d.filename }}</a></li>
-          {% endfor %}
-        </ul>
+        <div class="card">
+          <ul style="margin:0; padding-left:1.1rem">
+            {% for d in docs %}
+              <li>{{ d.label }} — <a href="{{ url_for('download', profile=profile, filename=d.filename) }}">{{ d.filename }}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
       {% else %}
         <p class="muted">Nothing generated yet.</p>
       {% endif %}
@@ -62,11 +72,11 @@
 
     <div>
       {% if match_md %}
-        <h2 style="font-size:16px;">Match breakdown</h2>
-        <div class="card" style="white-space:pre-wrap; font-size:13px;">{{ match_md }}</div>
+        <h2>Match breakdown</h2>
+        <div class="card prose-scroll">{{ match_md }}</div>
       {% endif %}
-      <h2 style="font-size:16px; margin-top:16px;">Job listing</h2>
-      <div class="card" style="white-space:pre-wrap; font-size:13px; max-height:420px; overflow:auto;">{{ listing_md }}</div>
+      <h2>Job listing</h2>
+      <div class="card prose-scroll">{{ listing_md }}</div>
     </div>
   </div>
 {% endblock %}

@@ -1,16 +1,24 @@
 {% extends "base.html" %}
 {% block title %}{{ profile }} · Profile{% endblock %}
-{% block nav %}<span class="muted">/ {{ profile }} / profile</span>
-  &nbsp;·&nbsp;<a href="{{ url_for('jobs', profile=profile) }}">back to jobs</a>{% endblock %}
+{% block nav %}
+  <li class="crumb-sep">/</li>
+  <li>{{ profile }}</li>
+  <li class="crumb-sep">/</li>
+  <li>profile</li>
+  <li class="crumb-sep">·</li>
+  <li><a href="{{ url_for('jobs', profile=profile) }}">back to jobs</a></li>
+{% endblock %}
 {% block body %}
   <h1>Profile: {{ filename }}</h1>
   {% if editable %}
     <form method="post" class="card">
-      <textarea name="content" rows="30" spellcheck="false">{{ content }}</textarea>
-      <p><button type="submit">Save profile</button></p>
+      <textarea name="content" rows="30" spellcheck="false" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.85rem">{{ content }}</textarea>
+      <button type="submit" style="width:auto; margin:0">Save profile</button>
     </form>
     <p class="muted">Saving overwrites <code>profiles/{{ filename }}</code>. Re-scoring against jobs still happens via the CLI.</p>
   {% else %}
-    <p class="muted">This profile is a <code>.docx</code> and isn't editable as text here. Edit it in Word, or convert it to <code>.md</code>.</p>
+    <div class="card">
+      <p class="muted" style="margin:0">This profile is a <code>.docx</code> and isn't editable as text here. Edit it in Word, or convert it to <code>.md</code>.</p>
+    </div>
   {% endif %}
 {% endblock %}
