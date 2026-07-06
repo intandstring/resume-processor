@@ -26,6 +26,27 @@
 
   <div class="two-col">
     <div>
+      <h2>Tracking</h2>
+      <div class="card">
+        <form method="post" action="{{ url_for('track', profile=profile, slug=slug) }}">
+          <input type="hidden" name="next" value="{{ url_for('job_detail', profile=profile, slug=slug) }}">
+          <label>Status
+            <select name="status">
+              {% for s in statuses %}
+                <option value="{{ s }}" {{ 'selected' if s == status }}>{{ s }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Applied date
+            <input type="date" name="applied_date" value="{{ applied_date or '' }}">
+          </label>
+          <label>Notes
+            <textarea name="notes" rows="4" placeholder="Notes…">{{ notes }}</textarea>
+          </label>
+          <button type="submit" style="width:auto; margin:0">Save tracking</button>
+        </form>
+      </div>
+
       <h2>Generate documents</h2>
       <p class="muted" style="font-size:0.85rem">Each button calls the Claude API and takes ~10–40s — the page will pause while it runs.</p>
 

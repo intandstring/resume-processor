@@ -159,6 +159,11 @@ def track(profile: str, slug: str):
         notes=request.form.get("notes"),
         applied_date=request.form.get("applied_date") or None,
     )
+    # Return to wherever the form was submitted from (jobs table or detail page).
+    # Only honor a local relative path, so this can't be used as an open redirect.
+    nxt = request.form.get("next", "")
+    if nxt.startswith("/") and not nxt.startswith("//"):
+        return redirect(nxt)
     return redirect(url_for("jobs", profile=profile))
 
 
