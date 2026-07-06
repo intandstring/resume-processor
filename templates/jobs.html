@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ profile }} · Jobs{% endblock %}
+{% block nav %}<span class="muted">/ {{ profile }} / jobs</span>
+  &nbsp;·&nbsp;<a href="{{ url_for('profile_view', profile=profile) }}">edit profile</a>{% endblock %}
+{% block body %}
+  <h1>Ranked jobs for {{ profile }}</h1>
+  {% if not rows %}
+    <p class="muted">No scored listings yet. Run <code>add_job_listing.py --profile {{ profile }} &lt;url&gt;</code> first.</p>
+  {% else %}
+    <table>
+      <thead>
+        <tr><th>Score</th><th>Role</th><th>Status &amp; notes</th></tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+          <tr>
+            <td>
+              <span class="score {{ 'high' if r.score >= 70 else 'mid' if r.score >= 50 else 'low' }}">
+                {{ r.score }}
+              </span><span class="muted">/100</span>
+            </td>
+            <td>
+              <strong>{{ r.title }}</strong><br>
+              <span class="muted">{{ r.company }}</span><br>
+              <span class="muted" style="font-size:12px">{{ r.slug }}</span><br>
+              <a href="{{ url_for('job_detail', profile=profile, slug=r.slug) }}">Open →</a>
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('track', profile=profile, slug=r.slug) }}">
+                <select name="status">
+                  {% for s in statuses %}
+                    <option value="{{ s }}" {{ 'selected' if s == r.status }}>{{ s }}</option>
+                  {% endfor %}
+                </select>
+                <input type="date" name="applied_date" value="{{ r.applied_date or '' }}">
+                <br>
+                <textarea name="notes" rows="2" placeholder="Notes…">{{ r.notes }}</textarea>
+                <br>
+                <button type="submit">Save</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+{% endblock %}

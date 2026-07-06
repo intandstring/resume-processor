@@ -29,9 +29,13 @@ what's actually in the fetched posting). Where the job listing wants something
 the resume doesn't support, flag it (`gap_notes` / `gaps` / `note` fields)
 instead of inventing it.
 
-**Out of scope, don't add:** multi-listing job-board crawling, a web UI,
+**Out of scope, don't add:** multi-listing job-board crawling,
 auto-submission. (Fetching a *single* listing by URL is in scope — that's what
 `add_job_listing.py` does — but crawling a board's search results is not.)
+
+A local **web UI** (`app.py`, Flask) is now in scope — see the "Web UI" section
+below. It's a thin layer over the same pipeline functions; it must not
+duplicate pipeline logic or bypass the no-fabrication rules.
 
 ## Architecture
 
@@ -124,6 +128,44 @@ paths are derived from the slug and not overridable):
 - `resumes/<profile>/<questions_stem>_answers.txt`
 - `resumes/<profile>/<slug>_match.md` and `<slug>_match.json`
 - `job_listings/<slug>.md` — distilled listing (shared across profiles)
+
+## Web UI (app.py — local Flask layer)
+
+A single-user, localhost-only Flask app that wraps the existing pipeline. Run
+with `flask --app app run` (or `python app.py`) and open http://127.0.0.1:5000.
+Bound to localhost by design — it holds resume data and triggers API-key-backed
+calls, so don't expose it.
+
+- **Reuses pipeline functions, never reimplements them.** The web routes call
+  the same importable functions the CLIs do (e.g. `rank_jobs.load_ranked`).
+  When adding a route that generates something, extract the CLI's core into a
+  callable function and have both the CLI `main()` and the route call it —
+  don't copy logic into `app.py`.
+- **`tracker.py` — the one piece of genuinely new state.** The pipeline's
+  artifacts (distilled listings, `_match.json`, PDFs) stay on disk exactly as
+  the CLIs write them. `tracker.py` adds a SQLite DB (`app.db`, gitignored)
+  holding only per-`(profile, slug)` application `status` + free-text `notes`,
+  seeded from the match JSON via `upsert_from_match` (which syncs
+  title/company/score but never clobbers the user's status/notes). Statuses
+  are the fixed `tracker.STATUSES` list.
+- **Routes.** Read/track (no API calls): `/` profile list, `/<profile>/jobs`
+  ranked dashboard, `/<profile>/jobs/<slug>/track` status+notes,
+  `/<profile>/profile` view/edit. Generation (each spends API credits):
+  `/<profile>/jobs/<slug>` detail page, `/<profile>/jobs/<slug>/generate/{resume,
+  cover-letter,answers}` (POST), and `/<profile>/files/<name>` download
+  (served via `send_from_directory` from `resumes/<profile>/`, which blocks
+  path traversal).
+- **Generation reuses the CLI cores.** Each generate route calls the same
+  function the CLI's `main()` does — `tailor.generate_resume`,
+  `cover_letter.generate_cover_letter`, `answer_questions.generate_answers`
+  (fed by `parse_questions_text`). Those functions raise
+  `FileNotFoundError`/`ValueError`/`RuntimeError`; both the CLI and the routes
+  catch that trio (routes surface it as a `flash` message). Don't reimplement
+  generation in `app.py`.
+- **Generation is synchronous** — a POST blocks ~10–40s on the Claude call.
+  Fine for a single local user; if it becomes annoying, add a background-job
+  queue rather than making the routes fatter.
+- Templates live in `templates/` (Jinja, server-rendered, no build step).
 
 ## Conventions to preserve
 

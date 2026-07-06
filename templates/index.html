@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Profiles · Resume Tailor{% endblock %}
+{% block body %}
+  <h1>Profiles</h1>
+  {% if profiles %}
+    <ul class="plain">
+      {% for p in profiles %}
+        <li>
+          <strong>{{ p }}</strong>
+          &nbsp;·&nbsp;
+          <a href="{{ url_for('jobs', profile=p) }}">jobs</a>
+          &nbsp;·&nbsp;
+          <a href="{{ url_for('profile_view', profile=p) }}">profile</a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">No profiles found. Add one at <code>profiles/&lt;name&gt;.md</code>.</p>
+  {% endif %}
+{% endblock %}

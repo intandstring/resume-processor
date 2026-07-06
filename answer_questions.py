@@ -37,18 +37,25 @@ ANSWERS_SCHEMA = {
 }
 
 
+def parse_questions_text(text: str) -> list:
+    """One question per line; blank lines and #-comments are ignored."""
+    questions = [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    if not questions:
+        raise ValueError("No questions found (need at least one non-comment line).")
+    return questions
+
+
 def parse_questions(path: Path) -> list:
     if not path.exists():
         raise FileNotFoundError(f"Questions file not found: {path}")
-    questions = []
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        questions.append(line)
-    if not questions:
+    try:
+        return parse_questions_text(path.read_text(encoding="utf-8"))
+    except ValueError:
         raise ValueError(f"No questions found in {path}")
-    return questions
 
 
 def build_user_content(resume_text: str, job_text: str, questions: list) -> str:
@@ -60,6 +67,40 @@ def build_user_content(resume_text: str, job_text: str, questions: list) -> str:
     )
 
 
+def render_answers_text(data: dict) -> str:
+    lines = []
+    for item in data["answers"]:
+        lines.append(f"Q: {item['question']}")
+        lines.append(f"A: {item['answer']}")
+        if item.get("note"):
+            lines.append(f"[Note: {item['note']}]")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def generate_answers(profile: str, job_listing_path, questions: list, output) -> Path:
+    """Draft answers and write them to `output`. Returns the output path.
+
+    `questions` is a list of question strings (use parse_questions/_text to build
+    it). Shared by the CLI and the web app; raises FileNotFoundError/ValueError on
+    bad inputs and RuntimeError on a missing API key — callers handle those.
+    """
+    resume_text = load_resume_text(resolve_profile(profile))
+    job_text = load_resume_text(job_listing_path)
+
+    output_path = Path(output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    data = call_claude_json(
+        SYSTEM_PROMPT,
+        build_user_content(resume_text, job_text, questions),
+        ANSWERS_SCHEMA,
+        max_tokens=4000,
+    )
+    output_path.write_text(render_answers_text(data), encoding="utf-8")
+    return output_path
+
+
 def main():
     parser = argparse.ArgumentParser(description="Draft answers to a job application's custom questions.")
     parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
@@ -69,37 +110,14 @@ def main():
     args = parser.parse_args()
 
     try:
-        resume_text = load_resume_text(resolve_profile(args.profile))
-        job_text = load_resume_text(args.job_listing_path)
         questions = parse_questions(Path(args.questions_path))
-    except (FileNotFoundError, ValueError) as e:
+        questions_stem = Path(args.questions_path).stem
+        output = args.output or Path("resumes") / args.profile / f"{questions_stem}_answers.txt"
+        output_path = generate_answers(args.profile, args.job_listing_path, questions, output)
+    except (FileNotFoundError, ValueError, RuntimeError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
-    questions_stem = Path(args.questions_path).stem
-    output_path = Path(args.output) if args.output else Path("resumes") / args.profile / f"{questions_stem}_answers.txt"
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    try:
-        data = call_claude_json(
-            SYSTEM_PROMPT,
-            build_user_content(resume_text, job_text, questions),
-            ANSWERS_SCHEMA,
-            max_tokens=4000,
-        )
-    except RuntimeError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
-
-    lines = []
-    for item in data["answers"]:
-        lines.append(f"Q: {item['question']}")
-        lines.append(f"A: {item['answer']}")
-        if item.get("note"):
-            lines.append(f"[Note: {item['note']}]")
-        lines.append("")
-
-    output_path.write_text("\n".join(lines), encoding="utf-8")
     print(f"Draft answers written to {output_path}")
 
 

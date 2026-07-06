@@ -50,6 +50,28 @@ def render_pdf(letter_text: str, output_path: Path) -> None:
     doc.build(story)
 
 
+def generate_cover_letter(profile: str, job_listing_path, tone: str = "professional", output=None) -> Path:
+    """Generate a tailored cover letter PDF. Returns the output path.
+
+    Shared by the CLI and the web app. Raises FileNotFoundError/ValueError on
+    bad inputs and RuntimeError on a missing API key — callers handle those.
+    """
+    if tone not in TONE_GUIDANCE:
+        raise ValueError(f"Unknown tone '{tone}' (expected one of {list(TONE_GUIDANCE)})")
+
+    resume_text = load_resume_text(resolve_profile(profile))
+    job_text = load_resume_text(job_listing_path)
+
+    job_stem = Path(job_listing_path).stem
+    output_path = Path(output) if output else Path("resumes") / profile / f"{job_stem}_cover_letter.pdf"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    system_prompt = SYSTEM_PROMPT_TEMPLATE.format(tone_guidance=TONE_GUIDANCE[tone])
+    letter_text = call_claude_text(system_prompt, build_user_content(resume_text, job_text))
+    render_pdf(letter_text, output_path)
+    return output_path
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate a tailored cover letter PDF for a job listing.")
     parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
@@ -59,24 +81,11 @@ def main():
     args = parser.parse_args()
 
     try:
-        resume_text = load_resume_text(resolve_profile(args.profile))
-        job_text = load_resume_text(args.job_listing_path)
-    except (FileNotFoundError, ValueError) as e:
+        output_path = generate_cover_letter(args.profile, args.job_listing_path, args.tone, args.output)
+    except (FileNotFoundError, ValueError, RuntimeError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
-    job_stem = Path(args.job_listing_path).stem
-    output_path = Path(args.output) if args.output else Path("resumes") / args.profile / f"{job_stem}_cover_letter.pdf"
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    system_prompt = SYSTEM_PROMPT_TEMPLATE.format(tone_guidance=TONE_GUIDANCE[args.tone])
-    try:
-        letter_text = call_claude_text(system_prompt, build_user_content(resume_text, job_text))
-    except RuntimeError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
-
-    render_pdf(letter_text, output_path)
     print(f"Cover letter written to {output_path}")
 
 

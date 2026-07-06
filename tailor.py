@@ -119,6 +119,24 @@ def render_pdf(data: dict, output_path: Path) -> None:
     doc.build(story)
 
 
+def generate_resume(profile: str, job_listing_path, output=None) -> tuple[Path, list]:
+    """Generate a tailored resume PDF. Returns (output_path, gap_notes).
+
+    Shared by the CLI and the web app. Raises FileNotFoundError/ValueError on
+    bad inputs and RuntimeError on a missing API key — callers handle those.
+    """
+    resume_text = load_resume_text(resolve_profile(profile))
+    job_text = load_resume_text(job_listing_path)
+
+    job_stem = Path(job_listing_path).stem
+    output_path = Path(output) if output else Path("resumes") / profile / f"{job_stem}_resume.pdf"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    data = call_claude_json(SYSTEM_PROMPT, build_user_content(resume_text, job_text), RESUME_SCHEMA)
+    render_pdf(data, output_path)
+    return output_path, data.get("gap_notes", [])
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate a tailored, ATS-friendly resume PDF for a job listing.")
     parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
@@ -127,27 +145,15 @@ def main():
     args = parser.parse_args()
 
     try:
-        resume_text = load_resume_text(resolve_profile(args.profile))
-        job_text = load_resume_text(args.job_listing_path)
-    except (FileNotFoundError, ValueError) as e:
+        output_path, gap_notes = generate_resume(args.profile, args.job_listing_path, args.output)
+    except (FileNotFoundError, ValueError, RuntimeError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
-
-    job_stem = Path(args.job_listing_path).stem
-    output_path = Path(args.output) if args.output else Path("resumes") / args.profile / f"{job_stem}_resume.pdf"
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    try:
-        data = call_claude_json(SYSTEM_PROMPT, build_user_content(resume_text, job_text), RESUME_SCHEMA)
-    except RuntimeError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
-    render_pdf(data, output_path)
 
     print(f"Tailored resume written to {output_path}")
-    if data.get("gap_notes"):
+    if gap_notes:
         print("\nGaps between this job listing and your resume (review before applying):")
-        for note in data["gap_notes"]:
+        for note in gap_notes:
             print(f"  - {note}")
 
 
