@@ -1,64 +1,72 @@
 {% extends "base.html" %}
 {% block title %}{{ profile }} · Jobs{% endblock %}
-{% block nav %}<span class="muted">/ {{ profile }} / jobs</span>
-  &nbsp;·&nbsp;<a href="{{ url_for('profile_view', profile=profile) }}">edit profile</a>{% endblock %}
+{% block nav %}
+  <li class="crumb-sep">/</li>
+  <li>{{ profile }}</li>
+  <li class="crumb-sep">/</li>
+  <li>jobs</li>
+  <li class="crumb-sep">·</li>
+  <li><a href="{{ url_for('profile_view', profile=profile) }}">edit profile</a></li>
+{% endblock %}
 {% block body %}
   <h1>Ranked jobs for {{ profile }}</h1>
 
-  <div class="card" style="margin-bottom:20px">
-    <form method="post" action="{{ url_for('add_job', profile=profile) }}"
-          style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
-      <input type="url" name="url" placeholder="https://… job listing URL"
-             required style="flex:1; min-width:280px">
-      <label class="muted" style="display:flex; gap:4px; align-items:center">
-        <input type="checkbox" name="force" value="1"> re-fetch
+  <div class="card">
+    <form method="post" action="{{ url_for('add_job', profile=profile) }}" class="row">
+      <input type="url" name="url" placeholder="https://… job listing URL" required class="grow">
+      <label class="row" style="gap:0.35rem; margin:0">
+        <input type="checkbox" name="force" value="1" style="margin:0"> <span class="muted">re-fetch</span>
       </label>
-      <button type="submit">Add &amp; score</button>
+      <button type="submit" style="width:auto; margin:0">Add &amp; score</button>
     </form>
-    <p class="muted" style="margin:8px 0 0; font-size:12px">
+    <p class="muted" style="margin:0.6rem 0 0; font-size:0.8rem">
       Fetches and scores one listing you supply — no crawling, no auto-submit.
       Spends API credits (~10–40s).
     </p>
   </div>
 
   {% if not rows %}
-    <p class="muted">No scored listings yet — paste a job listing URL above to add your first.</p>
+    <div class="card">
+      <p class="muted" style="margin:0">No scored listings yet — paste a job listing URL above to add your first.</p>
+    </div>
   {% else %}
-    <table>
-      <thead>
-        <tr><th>Score</th><th>Role</th><th>Status &amp; notes</th></tr>
-      </thead>
-      <tbody>
-        {% for r in rows %}
-          <tr>
-            <td>
-              <span class="score {{ 'high' if r.score >= 70 else 'mid' if r.score >= 50 else 'low' }}">
-                {{ r.score }}
-              </span><span class="muted">/100</span>
-            </td>
-            <td>
-              <strong>{{ r.title }}</strong><br>
-              <span class="muted">{{ r.company }}</span><br>
-              <span class="muted" style="font-size:12px">{{ r.slug }}</span><br>
-              <a href="{{ url_for('job_detail', profile=profile, slug=r.slug) }}">Open →</a>
-            </td>
-            <td>
-              <form method="post" action="{{ url_for('track', profile=profile, slug=r.slug) }}">
-                <select name="status">
-                  {% for s in statuses %}
-                    <option value="{{ s }}" {{ 'selected' if s == r.status }}>{{ s }}</option>
-                  {% endfor %}
-                </select>
-                <input type="date" name="applied_date" value="{{ r.applied_date or '' }}">
-                <br>
-                <textarea name="notes" rows="2" placeholder="Notes…">{{ r.notes }}</textarea>
-                <br>
-                <button type="submit">Save</button>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr><th>Score</th><th>Role</th><th>Status &amp; notes</th></tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+            <tr>
+              <td>
+                <span class="score {{ 'high' if r.score >= 70 else 'mid' if r.score >= 50 else 'low' }}">
+                  {{ r.score }}<span class="of">/100</span>
+                </span>
+              </td>
+              <td>
+                <strong>{{ r.title }}</strong><br>
+                <span class="muted">{{ r.company }}</span><br>
+                <span class="muted" style="font-size:0.75rem">{{ r.slug }}</span><br>
+                <a class="link-open" href="{{ url_for('job_detail', profile=profile, slug=r.slug) }}">Open →</a>
+              </td>
+              <td>
+                <form method="post" action="{{ url_for('track', profile=profile, slug=r.slug) }}">
+                  <div class="row">
+                    <select name="status" style="width:auto; margin:0">
+                      {% for s in statuses %}
+                        <option value="{{ s }}" {{ 'selected' if s == r.status }}>{{ s }}</option>
+                      {% endfor %}
+                    </select>
+                    <input type="date" name="applied_date" value="{{ r.applied_date or '' }}" style="width:auto; margin:0">
+                  </div>
+                  <textarea name="notes" rows="2" placeholder="Notes…">{{ r.notes }}</textarea>
+                  <button type="submit" class="secondary small" style="width:auto; margin:0">Save</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% endif %}
 {% endblock %}
