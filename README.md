@@ -1,11 +1,15 @@
 # resume-processer
 
-A small CLI toolkit that helps you tailor job applications. Given a master
-resume profile and a job listing, it generates:
+A small CLI pipeline that helps you tailor job applications:
 
+0. (Optional, one-time-ish) Synthesize a master resume profile from your raw
+   documents (old resumes, LinkedIn export, project decks) — `master_resume/build_profile.py`
 1. An ATS-friendly, tailored resume (PDF) — `tailor.py`
 2. A tailored cover letter (PDF) — `cover_letter.py`
 3. Draft answers to a job application's custom questions (text file) — `answer_questions.py`
+
+Step 0 is rare — you build your master profile once (and re-run it only when
+you have meaningfully new material). Steps 1–3 are what you run per job.
 
 Everything Claude writes is grounded in the profile's real resume — it
 reorders, re-words, and re-emphasizes real material to match each job
@@ -34,6 +38,30 @@ cp .env.example .env
 
 `.env` is gitignored, so your key stays local. Alternatively you can export
 it in your shell instead: `export ANTHROPIC_API_KEY=sk-ant-...`
+
+## Building your master profile from raw documents (optional)
+
+If you don't already have a clean master resume written up, drop your raw
+source material — old resume PDFs/Word docs, a LinkedIn export, project
+write-ups, a portfolio slide deck (`.pdf`, `.docx`, `.pptx`, `.txt`, `.md`) —
+into `master_resume/sources/`, then run:
+
+```bash
+python master_resume/build_profile.py --name alex
+```
+
+This extracts text from every supported file in `master_resume/sources/`,
+sends it all to Claude with a strict no-fabrication instruction, and writes
+the synthesized result to `profiles/alex.md` — ready to use with `tailor.py`,
+`cover_letter.py`, and `answer_questions.py`. It only reorganizes and merges
+what's actually in your source documents (e.g. combining two old resume
+versions, filling in detail from a project deck); it never invents
+experience. **Read the result before trusting it** — flag anything wrong and
+fix it directly in the generated `.md` file.
+
+You only need to do this once, and only need to re-run it if you have
+significant new material to fold in (a new job, a new project write-up,
+etc.) — otherwise just edit `profiles/<name>.md` by hand going forward.
 
 ## Profiles
 
@@ -103,6 +131,10 @@ you can add an optional word limit with `[N words]` — see
 ## Project layout
 
 ```
+master_resume/          builds profiles/<name>.md from raw source documents (step 0)
+  build_profile.py
+  extract.py
+  sources/               your raw resumes/decks/exports go here (gitignored contents)
 profiles/       one master resume per person (gitignored contents — personal data)
 job_listings/   pasted-in job descriptions, shared across profiles
 questions/      custom application question files, shared across profiles

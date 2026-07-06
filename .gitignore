@@ -11,3 +11,6 @@ profiles/*
 
 resumes/*
 !resumes/.gitkeep
+
+master_resume/sources/*
+!master_resume/sources/.gitkeep

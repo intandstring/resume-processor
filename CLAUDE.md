@@ -2,18 +2,25 @@
 
 ## What this is
 
-Resume Tailor Pipeline: three Python CLIs that use the Claude API to tailor
-a candidate's real resume to a specific job listing.
+Resume Tailor Pipeline: four Python CLIs that use the Claude API to go from
+raw source documents to a job-tailored application.
 
+- `master_resume/build_profile.py` — synthesizes `profiles/<name>.md` from
+  raw source docs (old resumes, LinkedIn export, project decks). Run rarely
+  (once, or when there's meaningfully new material).
 - `tailor.py` — tailored ATS-friendly resume PDF
 - `cover_letter.py` — tailored cover letter PDF
 - `answer_questions.py` — draft answers to custom application questions
 
+The last three are run per job listing; `build_profile.py` is the one-time
+(ish) step that produces the `profiles/<name>.md` they all consume.
+
 **Hard rule, enforced in every system prompt:** never fabricate employers,
 titles, dates, skills, or accomplishments. Only reorder/re-word/re-emphasize
-what's actually in the candidate's resume. Where the job listing wants
-something the resume doesn't support, flag it (`gap_notes` / `note` fields)
-instead of inventing it.
+what's actually in the candidate's resume (or, for `build_profile.py`, what's
+actually in the source documents). Where the job listing wants something the
+resume doesn't support, flag it (`gap_notes` / `note` fields) instead of
+inventing it.
 
 **Out of scope, don't add:** job-board scraping, a web UI, auto-submission.
 
@@ -35,6 +42,34 @@ instead of inventing it.
   Never hardcode a key or read it from anywhere else.
 - PDFs are rendered with `reportlab` (`SimpleDocTemplate` + `Paragraph`),
   single-column, no tables — keeps them ATS-parseable.
+
+## master_resume/ (profile-building stage)
+
+- `master_resume/extract.py` — dispatches text extraction by extension:
+  `.pdf` via `pypdf`, `.docx` via `common.extract_text_from_docx`, `.pptx`
+  via `python-pptx` (slide shape text + speaker notes), `.txt`/`.md` read
+  directly.
+- `master_resume/build_profile.py` — globs `master_resume/sources/` (or
+  `--sources-dir`), extracts text from every supported file, and sends it
+  all to Claude in one call (`common.call_claude_text`) with a system prompt
+  that: forbids fabrication, instructs merging of overlapping/duplicate
+  source material (e.g. two old resume versions) while flagging genuine
+  conflicts instead of guessing, and requires exhaustive output (this file
+  feeds `tailor.py` etc., which do the trimming later — the profile itself
+  should stay maximally complete). Output structure mirrors
+  `profiles/example_profile.md`, which is read at runtime and embedded in
+  the system prompt as the formatting example.
+- Both files insert the repo root onto `sys.path` at import time (they live
+  in a subdirectory but need `import common` to work regardless of the
+  invocation cwd) — preserve this pattern rather than turning the repo into
+  an installed package.
+- `master_resume/sources/` — gitignored except `.gitkeep`; holds the raw
+  documents you're synthesizing from. Not namespaced per profile (it's your
+  own local raw material for whichever profile you're currently building).
+- v1 is one-shot only: every run regenerates the profile from scratch. There
+  is intentionally no `--merge`/`--existing` flag to fold new docs into an
+  already-built profile — if that's needed later, ask before adding it
+  rather than assuming the shape it should take.
 
 ## Multi-profile design
 
@@ -78,6 +113,10 @@ cp .env.example .env   # then set ANTHROPIC_API_KEY=sk-ant-...
 
 ```
 common.py             shared helpers (Claude calls, profile/file loading)
+master_resume/         profile-building stage (step 0)
+  build_profile.py       synthesizes profiles/<name>.md from source docs
+  extract.py              pdf/docx/pptx/txt/md text extraction
+  sources/                raw source documents (gitignored contents)
 tailor.py             tailored resume PDF CLI
 cover_letter.py        tailored cover letter PDF CLI
 answer_questions.py    draft Q&A answers CLI
