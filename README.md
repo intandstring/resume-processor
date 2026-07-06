@@ -4,12 +4,15 @@ A small CLI pipeline that helps you tailor job applications:
 
 0. (Optional, one-time-ish) Synthesize a master resume profile from your raw
    documents (old resumes, LinkedIn export, project decks) — `master_resume/build_profile.py`
-1. An ATS-friendly, tailored resume (PDF) — `tailor.py`
-2. A tailored cover letter (PDF) — `cover_letter.py`
-3. Draft answers to a job application's custom questions (text file) — `answer_questions.py`
+1. Ingest a job listing from a URL or file, distill it to markdown, and score
+   how well your profile matches it — `add_job_listing.py` (and `rank_jobs.py`
+   to triage several listings at once)
+2. An ATS-friendly, tailored resume (PDF) — `tailor.py`
+3. A tailored cover letter (PDF) — `cover_letter.py`
+4. Draft answers to a job application's custom questions (text file) — `answer_questions.py`
 
 Step 0 is rare — you build your master profile once (and re-run it only when
-you have meaningfully new material). Steps 1–3 are what you run per job.
+you have meaningfully new material). Steps 1–4 are what you run per job.
 
 Everything Claude writes is grounded in the profile's real resume — it
 reorders, re-words, and re-emphasizes real material to match each job
@@ -83,8 +86,38 @@ pick which profile to use.
 
 ## Usage
 
-Save each job listing you're applying to as a `.txt` file in
-`job_listings/`.
+### Adding and scoring a job listing
+
+```bash
+python add_job_listing.py --profile alex https://example.com/careers/acme-swe
+```
+
+Point it at a job posting URL, or a local `.html`/`.txt`/`.md` file if the
+site blocks scraping (save the page and pass that file instead). It fetches
+and strips the page down to text, has Claude distill it into a clean
+markdown listing at `job_listings/<slug>.md`, then scores how well
+`--profile` matches it and writes:
+
+- `resumes/<profile>/<slug>_match.md` — score, summary, matched strengths, gaps
+- `resumes/<profile>/<slug>_match.json` — same data, machine-readable (used by `rank_jobs.py`)
+
+The slug is derived from the URL or filename, not from anything Claude
+writes. If `job_listings/<slug>.md` already exists, it's reused as-is (pass
+`--force` to re-fetch and overwrite) — the score is always recomputed.
+
+You can still skip this and just paste a job posting into a `.txt` file in
+`job_listings/` by hand, as before; `add_job_listing.py` is a shortcut to get
+it there plus a fit score.
+
+#### Ranking scored listings
+
+```bash
+python rank_jobs.py --profile alex
+```
+
+Lists every listing scored so far for that profile, best match first — handy
+once you've run `add_job_listing.py` against a handful of postings and want
+to see which are worth pursuing.
 
 ### Tailored resume
 
@@ -119,7 +152,9 @@ you can add an optional word limit with `[N words]` — see
 
 ## Typical workflow per job
 
-1. Save the job listing text to `job_listings/<company>_<role>.txt`.
+1. Run `add_job_listing.py --profile <you> <url-or-file>` (or save the
+   listing to `job_listings/<company>_<role>.txt` by hand) and check the
+   match score before investing more time.
 2. If the application has custom questions, save them to
    `questions/<company>_<role>.txt`.
 3. Run `tailor.py --profile <you>`, review the gap notes.
@@ -127,6 +162,9 @@ you can add an optional word limit with `[N words]` — see
 5. Run `answer_questions.py --profile <you>` if there are custom questions.
 6. Read everything in `resumes/<you>/`, fix anything Claude got wrong or
    generic, then submit.
+
+Run `rank_jobs.py --profile <you>` any time you want to see all scored
+listings ranked best-to-worst.
 
 ## Project layout
 
@@ -136,12 +174,17 @@ master_resume/          builds profiles/<name>.md from raw source documents (ste
   extract.py
   sources/               your raw resumes/decks/exports go here (gitignored contents)
 profiles/       one master resume per person (gitignored contents — personal data)
-job_listings/   pasted-in job descriptions, shared across profiles
+job_listings/   distilled/pasted-in job descriptions, shared across profiles
 questions/      custom application question files, shared across profiles
 resumes/        generated output, namespaced per profile (gitignored contents)
+                  includes <slug>_match.md / .json from add_job_listing.py
+add_job_listing.py   fetches/distills a job listing and scores it against a profile
+rank_jobs.py          lists a profile's scored listings, best match first
 ```
 
 ## Out of scope
 
-This tool does not scrape job boards, provide a web UI, or auto-submit
-applications — you paste in listings and review outputs yourself.
+`add_job_listing.py` fetches one job posting URL at a time that you give it
+— it does not crawl or search job boards, provide a web UI, or auto-submit
+applications. You still supply each listing and review every output
+yourself.

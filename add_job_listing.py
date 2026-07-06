@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.parse import urlparse
+
+import requests
+from bs4 import BeautifulSoup
+
+from common import call_claude_json, load_resume_text, resolve_profile
+
+USER_AGENT = "Mozilla/5.0 (compatible; resume-tailor-bot/1.0)"
+FETCH_TIMEOUT_SECONDS = 15
+MAX_RESPONSE_BYTES = 3_000_000
+MAX_EXTRACTED_CHARS = 15_000
+
+DISTILL_SYSTEM_PROMPT = """You are helping a job seeker clean up a raw job posting into a well-structured markdown document.
+
+Rules:
+- The input text may be messy (scraped from a webpage, with navigation/ad/footer boilerplate mixed in). Extract only the actual job posting content.
+- Reorganize into clear sections (e.g. responsibilities, requirements, nice-to-haves) but never invent requirements, responsibilities, or details that are not present in the source text.
+- If the source text seems incomplete or garbled, distill what's actually there rather than guessing at what's missing.
+- Respond with JSON matching the provided schema.
+"""
+
+DISTILL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"},
+        "company": {"type": "string"},
+        "markdown": {"type": "string"},
+    },
+    "required": ["title", "company", "markdown"],
+    "additionalProperties": False,
+}
+
+SCORE_SYSTEM_PROMPT = """You are helping a job seeker assess how well their resume matches a specific job listing.
+
+Rules:
+- Judge fit honestly based only on what's in the candidate's resume and the job listing text. Don't be generous just to be encouraging.
+- score is 0-100: how well the candidate's real, demonstrated experience matches this job's requirements.
+- matched_strengths should cite specific, real experience from the resume that maps to this job's requirements.
+- gaps should call out requirements the resume doesn't clearly support. Be specific and honest instead of glossing over gaps.
+- Respond with JSON matching the provided schema.
+"""
+
+MATCH_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "score": {"type": "integer", "minimum": 0, "maximum": 100},
+        "summary": {"type": "string"},
+        "matched_strengths": {"type": "array", "items": {"type": "string"}},
+        "gaps": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["score", "summary", "matched_strengths", "gaps"],
+    "additionalProperties": False,
+}
+
+
+def is_url(source: str) -> bool:
+    return source.startswith("http://") or source.startswith("https://")
+
+
+def slugify(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+    return slug[:60] or "job"
+
+
+def slug_for_source(source: str) -> str:
+    if is_url(source):
+        parsed = urlparse(source)
+        segment = Path(parsed.path).stem
+        return slugify(segment or parsed.netloc)
+    return slugify(Path(source).stem)
+
+
+def html_to_text(html: str) -> str:
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style"]):
+        tag.decompose()
+    text = soup.get_text(separator="\n")
+    lines = [line.strip() for line in text.splitlines()]
+    return "\n".join(line for line in lines if line)[:MAX_EXTRACTED_CHARS]
+
+
+def fetch_url_text(url: str) -> str:
+    try:
+        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=FETCH_TIMEOUT_SECONDS)
+        response.raise_for_status()
+    except requests.exceptions.Timeout:
+        raise ValueError(
+            f"Timed out fetching {url} after {FETCH_TIMEOUT_SECONDS}s — "
+            "try saving the page and passing the .html file instead."
+        )
+    except requests.HTTPError:
+        raise ValueError(f"Job listing page returned HTTP {response.status_code}.")
+    except requests.exceptions.RequestException as e:
+        raise ValueError(f"Failed to fetch URL: {e}")
+
+    if len(response.content) > MAX_RESPONSE_BYTES:
+        raise ValueError("Page too large to process (over 3MB).")
+
+    content_type = response.headers.get("content-type", "")
+    if "html" not in content_type.lower():
+        raise ValueError(
+            f"URL did not return HTML content (content-type: {content_type or 'unknown'}); "
+            "save the page and pass the .html file instead."
+        )
+
+    return html_to_text(response.text)
+
+
+def load_source_text(source: str) -> str:
+    if is_url(source):
+        return fetch_url_text(source)
+    path = Path(source)
+    if not path.exists():
+        raise FileNotFoundError(f"File not found: {source}")
+    if path.suffix.lower() == ".html":
+        return html_to_text(path.read_text(encoding="utf-8"))
+    return load_resume_text(path)
+
+
+def render_match_markdown(data: dict, title: str, company: str) -> str:
+    lines = [
+        f"# Match Score: {data['score']}/100",
+        "",
+        f"**{title}** — {company}",
+        "",
+        "## Summary",
+        data["summary"],
+        "",
+        "## Matched Strengths",
+    ]
+    lines += [f"- {s}" for s in data["matched_strengths"]] or ["(none identified)"]
+    lines += ["", "## Gaps"]
+    lines += [f"- {g}" for g in data["gaps"]] or ["(none identified)"]
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Distill a job listing (URL or local file) into markdown and score it against a profile."
+    )
+    parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
+    parser.add_argument("source", help="Job listing URL, or path to a local .html/.txt/.md file")
+    parser.add_argument(
+        "--force", action="store_true", help="Re-fetch and re-distill even if the job listing was already saved"
+    )
+    args = parser.parse_args()
+
+    slug = slug_for_source(args.source)
+    job_listings_dir = Path("job_listings")
+    job_listing_path = job_listings_dir / f"{slug}.md"
+
+    try:
+        profile_text = load_resume_text(resolve_profile(args.profile))
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    if job_listing_path.exists() and not args.force:
+        print(f"Using existing {job_listing_path} (pass --force to re-fetch)")
+        try:
+            job_text = load_resume_text(job_listing_path)
+        except (FileNotFoundError, ValueError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+        title, company = "Unknown title", "Unknown company"
+        first_line = job_text.splitlines()[0] if job_text.splitlines() else ""
+        if first_line.startswith("# "):
+            title = first_line[2:].strip()
+        company_match = re.search(r"^\*\*Company:\*\*\s*(.+)$", job_text, re.MULTILINE)
+        if company_match:
+            company = company_match.group(1).strip()
+    else:
+        try:
+            source_text = load_source_text(args.source)
+        except (FileNotFoundError, ValueError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+
+        try:
+            distilled = call_claude_json(
+                DISTILL_SYSTEM_PROMPT,
+                f"RAW JOB POSTING TEXT:\n{source_text}",
+                DISTILL_SCHEMA,
+            )
+        except RuntimeError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+
+        title, company = distilled["title"], distilled["company"]
+        job_listings_dir.mkdir(parents=True, exist_ok=True)
+        job_listing_path.write_text(
+            f"# {title}\n\n**Company:** {company}\n\n{distilled['markdown']}\n", encoding="utf-8"
+        )
+        job_text = distilled["markdown"]
+        print(f"Job listing saved to {job_listing_path}")
+
+    try:
+        match_data = call_claude_json(
+            SCORE_SYSTEM_PROMPT,
+            f"CANDIDATE'S RESUME:\n{profile_text}\n\nJOB LISTING:\n{job_text}",
+            MATCH_SCHEMA,
+        )
+    except RuntimeError as e:
+        print(
+            f"Job listing saved to {job_listing_path}, but scoring failed: {e}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    match_dir = Path("resumes") / args.profile
+    match_dir.mkdir(parents=True, exist_ok=True)
+    match_md_path = match_dir / f"{slug}_match.md"
+    match_json_path = match_dir / f"{slug}_match.json"
+
+    match_md_path.write_text(render_match_markdown(match_data, title, company), encoding="utf-8")
+    match_json_path.write_text(
+        json.dumps(
+            {
+                "slug": slug,
+                "title": title,
+                "company": company,
+                "score": match_data["score"],
+                "job_listing_path": str(job_listing_path),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    print(f"Match score ({match_data['score']}/100) written to {match_md_path}")
+
+
+if __name__ == "__main__":
+    main()
