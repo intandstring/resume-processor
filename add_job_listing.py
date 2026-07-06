@@ -54,7 +54,7 @@ Rules:
 MATCH_SCHEMA = {
     "type": "object",
     "properties": {
-        "score": {"type": "integer", "minimum": 0, "maximum": 100},
+        "score": {"type": "integer", "description": "Fit score from 0 to 100."},
         "summary": {"type": "string"},
         "matched_strengths": {"type": "array", "items": {"type": "string"}},
         "gaps": {"type": "array", "items": {"type": "string"}},
