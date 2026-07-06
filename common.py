@@ -4,6 +4,9 @@ from pathlib import Path
 
 import anthropic
 from docx import Document
+from dotenv import load_dotenv
+
+load_dotenv()
 
 MODEL = "claude-opus-4-8"
 
@@ -40,9 +43,10 @@ def load_resume_text(path) -> str:
 def get_client() -> anthropic.Anthropic:
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise RuntimeError(
-            "ANTHROPIC_API_KEY environment variable is not set.\n"
-            "Get a key from https://console.anthropic.com/ and export it:\n"
-            "  export ANTHROPIC_API_KEY=sk-ant-..."
+            "ANTHROPIC_API_KEY is not set.\n"
+            "Get a key from https://console.anthropic.com/ and either:\n"
+            "  - add it to a .env file in the project root: ANTHROPIC_API_KEY=sk-ant-...\n"
+            "  - or export it: export ANTHROPIC_API_KEY=sk-ant-..."
         )
     return anthropic.Anthropic()
 

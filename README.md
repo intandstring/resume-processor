@@ -24,12 +24,16 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Get an API key from the [Anthropic Console](https://console.anthropic.com/)
-and export it:
+Get an API key from the [Anthropic Console](https://console.anthropic.com/),
+copy `.env.example` to `.env`, and put your key in it:
 
 ```bash
-export ANTHROPIC_API_KEY=sk-ant-...
+cp .env.example .env
+# then edit .env and set ANTHROPIC_API_KEY=sk-ant-...
 ```
+
+`.env` is gitignored, so your key stays local. Alternatively you can export
+it in your shell instead: `export ANTHROPIC_API_KEY=sk-ant-...`
 
 ## Profiles
 
