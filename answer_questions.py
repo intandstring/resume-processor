@@ -3,7 +3,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from common import call_claude_json, load_resume_text, resolve_profile
+from common import call_claude_json, load_resume_text, resolve_profile, resume_dir
 
 SYSTEM_PROMPT = """You are helping a real candidate draft answers to a job application's custom questions.
 
@@ -106,13 +106,14 @@ def main():
     parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
     parser.add_argument("job_listing_path", help="Path to the job listing text file")
     parser.add_argument("questions_path", help="Path to a text file with one question per line")
-    parser.add_argument("-o", "--output", help="Output text path (default: resumes/<profile>/<questions_stem>_answers.txt)")
+    parser.add_argument("-o", "--output", help="Output text path (default: resumes/<profile>/<job_listing_stem>/<questions_stem>_answers.txt)")
     args = parser.parse_args()
 
     try:
         questions = parse_questions(Path(args.questions_path))
         questions_stem = Path(args.questions_path).stem
-        output = args.output or Path("resumes") / args.profile / f"{questions_stem}_answers.txt"
+        job_stem = Path(args.job_listing_path).stem
+        output = args.output or resume_dir(args.profile, job_stem) / f"{questions_stem}_answers.txt"
         output_path = generate_answers(args.profile, args.job_listing_path, questions, output)
     except (FileNotFoundError, ValueError, RuntimeError) as e:
         print(f"Error: {e}", file=sys.stderr)

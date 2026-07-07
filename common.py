@@ -10,6 +10,18 @@ load_dotenv()
 
 MODEL = "claude-opus-4-8"
 
+RESUMES_DIR = Path("resumes")
+
+
+def resume_dir(profile: str, slug: str) -> Path:
+    """Per-listing output folder: resumes/<profile>/<slug>/.
+
+    One folder per job listing keeps its match report, resume, cover letter, and
+    answers grouped together instead of sharing a flat directory by filename
+    prefix. Callers mkdir it (with parents=True) before writing.
+    """
+    return RESUMES_DIR / profile / slug
+
 
 def extract_text_from_docx(path: Path) -> str:
     doc = Document(path)

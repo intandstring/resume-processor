@@ -8,7 +8,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-from common import call_claude_json, load_resume_text, resolve_profile
+from common import call_claude_json, load_resume_text, resolve_profile, resume_dir
 
 SYSTEM_PROMPT = """You are an expert resume writer helping a real candidate tailor their resume to a specific job listing.
 
@@ -129,7 +129,7 @@ def generate_resume(profile: str, job_listing_path, output=None) -> tuple[Path, 
     job_text = load_resume_text(job_listing_path)
 
     job_stem = Path(job_listing_path).stem
-    output_path = Path(output) if output else Path("resumes") / profile / f"{job_stem}_resume.pdf"
+    output_path = Path(output) if output else resume_dir(profile, job_stem) / "resume.pdf"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     data = call_claude_json(SYSTEM_PROMPT, build_user_content(resume_text, job_text), RESUME_SCHEMA)
@@ -141,7 +141,7 @@ def main():
     parser = argparse.ArgumentParser(description="Generate a tailored, ATS-friendly resume PDF for a job listing.")
     parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
     parser.add_argument("job_listing_path", help="Path to the job listing text file")
-    parser.add_argument("-o", "--output", help="Output PDF path (default: resumes/<profile>/<job_listing_stem>_resume.pdf)")
+    parser.add_argument("-o", "--output", help="Output PDF path (default: resumes/<profile>/<job_listing_stem>/resume.pdf)")
     args = parser.parse_args()
 
     try:

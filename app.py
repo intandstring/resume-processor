@@ -27,6 +27,7 @@ from flask import (
 )
 
 import tracker
+from common import resume_dir
 from add_job_listing import add_listing, is_url
 from answer_questions import generate_answers, parse_questions_text
 from cover_letter import TONE_GUIDANCE, generate_cover_letter
@@ -69,24 +70,25 @@ def listing_path(slug: str) -> Path:
 
 
 def match_for(profile: str, slug: str) -> dict | None:
-    p = Path("resumes") / profile / f"{slug}_match.json"
+    p = resume_dir(profile, slug) / "match.json"
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
-# Generated artifacts a slug can have, in display order: (suffix, human label).
+# Generated artifacts a slug can have, in display order: (filename, human label).
 DOC_KINDS = [
-    ("_resume.pdf", "Tailored résumé"),
-    ("_cover_letter.pdf", "Cover letter"),
-    ("_answers.txt", "Question answers"),
+    ("resume.pdf", "Tailored résumé"),
+    ("cover_letter.pdf", "Cover letter"),
+    ("answers.txt", "Question answers"),
 ]
 
 
 def existing_docs(profile: str, slug: str) -> list[dict]:
     docs = []
-    for suffix, label in DOC_KINDS:
-        f = Path("resumes") / profile / f"{slug}{suffix}"
-        if f.exists():
-            docs.append({"label": label, "filename": f.name})
+    d = resume_dir(profile, slug)
+    for name, label in DOC_KINDS:
+        if (d / name).exists():
+            # `filename` is the slug-relative subpath the download route serves.
+            docs.append({"label": label, "filename": f"{slug}/{name}", "name": name})
     return docs
 
 
@@ -176,7 +178,7 @@ def job_detail(profile: str, slug: str):
 
     match = match_for(profile, slug)
     tracking = tracker.all_tracking(profile).get(slug, {})
-    match_md_path = Path("resumes") / profile / f"{slug}_match.md"
+    match_md_path = resume_dir(profile, slug) / "match.md"
     return render_template(
         "detail.html",
         profile=profile,
@@ -223,7 +225,7 @@ def gen_answers(profile: str, slug: str):
     require_profile(profile)
     try:
         questions = parse_questions_text(request.form.get("questions", ""))
-        output = Path("resumes") / profile / f"{slug}_answers.txt"
+        output = resume_dir(profile, slug) / "answers.txt"
         path = generate_answers(profile, listing_path(slug), questions, output)
         flash(f"Answers drafted: {path.name}", "success")
     except (FileNotFoundError, ValueError, RuntimeError) as e:

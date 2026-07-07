@@ -8,12 +8,12 @@ from pathlib import Path
 def load_ranked(profile: str) -> list[dict]:
     """Return the profile's scored listings (from *_match.json), best score first.
 
-    Pure read: globs resumes/<profile>/*_match.json, parses each, and sorts by
+    Pure read: globs resumes/<profile>/*/match.json, parses each, and sorts by
     score descending. Makes no Claude/network calls. Shared by the CLI and the
     web app.
     """
     match_dir = Path("resumes") / profile
-    match_files = sorted(match_dir.glob("*_match.json"))
+    match_files = sorted(match_dir.glob("*/match.json"))
     entries = [json.loads(p.read_text(encoding="utf-8")) for p in match_files]
     entries.sort(key=lambda e: e["score"], reverse=True)
     return entries

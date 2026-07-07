@@ -82,7 +82,7 @@
         <div class="card">
           <ul style="margin:0; padding-left:1.1rem">
             {% for d in docs %}
-              <li>{{ d.label }} — <a href="{{ url_for('download', profile=profile, filename=d.filename) }}">{{ d.filename }}</a></li>
+              <li>{{ d.label }} — <a href="{{ url_for('download', profile=profile, filename=d.filename) }}">{{ d.name }}</a></li>
             {% endfor %}
           </ul>
         </div>
