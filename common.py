@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 import re
@@ -127,6 +129,135 @@ def load_resume_text(path) -> str:
     if suffix in (".txt", ".md"):
         return p.read_text(encoding="utf-8")
     raise ValueError(f"Unsupported file format: {suffix} (use .docx, .txt, or .md)")
+
+
+# --- Per-profile job-type goals ------------------------------------------
+# A profile's *search goals* (what kind of job it's looking for) live in a
+# sidecar next to the profile: profiles/<name>.goals.json. This is separate
+# from qualification fit — it captures employment type and work-arrangement
+# preference so a listing can be flagged as on- or off-goal without touching
+# the honest 0-100 match score.
+EMPLOYMENT_TYPES = ("part-time", "full-time", "contract", "either")
+WORK_ARRANGEMENTS = ("remote", "hybrid", "on-site")
+
+
+def goals_path(name: str, profiles_dir: str = "profiles") -> Path:
+    """Path to a profile's goals sidecar: profiles/<name>.goals.json."""
+    return Path(profiles_dir) / f"{name}.goals.json"
+
+
+def _validate_goals(data, where) -> dict:
+    """Validate/normalize a goals dict; raise ValueError on anything malformed."""
+    if not isinstance(data, dict):
+        raise ValueError(f"Goals in {where} must be a JSON object.")
+    emp = data.get("employment_type")
+    if emp not in EMPLOYMENT_TYPES:
+        raise ValueError(
+            f"Goals in {where}: employment_type must be one of "
+            f"{list(EMPLOYMENT_TYPES)} (got {emp!r})."
+        )
+    prefs = data.get("arrangement_preference")
+    if not isinstance(prefs, list) or not prefs:
+        raise ValueError(
+            f"Goals in {where}: arrangement_preference must be a non-empty list "
+            f"of {list(WORK_ARRANGEMENTS)}."
+        )
+    bad = [p for p in prefs if p not in WORK_ARRANGEMENTS]
+    if bad:
+        raise ValueError(
+            f"Goals in {where}: unknown arrangement(s) {bad}; "
+            f"allowed: {list(WORK_ARRANGEMENTS)}."
+        )
+    if len(set(prefs)) != len(prefs):
+        raise ValueError(f"Goals in {where}: arrangement_preference has duplicates.")
+    notes = data.get("notes", "")
+    if not isinstance(notes, str):
+        raise ValueError(f"Goals in {where}: notes must be a string.")
+    return {"employment_type": emp, "arrangement_preference": prefs, "notes": notes}
+
+
+def load_goals(name: str, profiles_dir: str = "profiles") -> dict | None:
+    """Load a profile's job-type goals, or None if no goals file exists.
+
+    Validates the structured fields against the allowed value sets and raises
+    ValueError on anything malformed (callers already catch ValueError).
+    """
+    path = goals_path(name, profiles_dir)
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise ValueError(f"Goals file {path} is not valid JSON: {e}")
+    return _validate_goals(data, path)
+
+
+def save_goals(name: str, data: dict, profiles_dir: str = "profiles") -> Path:
+    """Validate and write a profile's goals sidecar; return the path.
+
+    The single shared writer/validator for goals so the web UI (and any future
+    CLI) can't produce a file load_goals would reject. Raises ValueError on bad
+    input.
+    """
+    clean = _validate_goals(data, f"profile '{name}'")
+    path = goals_path(name, profiles_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(clean, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def compute_goal_fit(goals: dict, employment_type: str, work_arrangement: str) -> dict:
+    """Compare a listing's attributes to a profile's goals (pure, no I/O).
+
+    Returns {"fit": "match"|"partial"|"mismatch", "reason": str,
+    "listing_employment_type": str, "listing_work_arrangement": str}. An
+    "unknown" listing attribute softens to "partial" rather than "mismatch",
+    since the listing just didn't say.
+    """
+    emp = (employment_type or "unknown").strip().lower()
+    arr = (work_arrangement or "unknown").strip().lower()
+    goal_emp = goals["employment_type"]
+    prefs = goals["arrangement_preference"]
+
+    reasons = []
+    mismatch = False
+    unknown = False
+
+    if goal_emp == "either":
+        pass
+    elif emp == "unknown":
+        unknown = True
+        reasons.append("employment type not stated in the listing")
+    elif emp != goal_emp:
+        mismatch = True
+        reasons.append(f"wants {goal_emp}, listing is {emp}")
+
+    if arr == "unknown":
+        unknown = True
+        reasons.append("work arrangement not stated in the listing")
+    elif arr in prefs:
+        if prefs.index(arr) > 0:
+            reasons.append(f"{arr} is acceptable but not your top choice ({prefs[0]})")
+    else:
+        mismatch = True
+        reasons.append(f"prefers {'/'.join(prefs)}, listing is {arr}")
+
+    if mismatch:
+        fit = "mismatch"
+    elif unknown:
+        fit = "partial"
+    else:
+        fit = "match"
+
+    if not reasons:
+        reasons.append("employment type and work arrangement match your goals")
+
+    return {
+        "fit": fit,
+        "reason": "; ".join(reasons),
+        "listing_employment_type": emp,
+        "listing_work_arrangement": arr,
+    }
 
 
 def get_client() -> anthropic.Anthropic:

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ profile }} · Goals{% endblock %}
+{% block nav %}
+  <li class="crumb-sep">/</li>
+  <li>{{ profile }}</li>
+  <li class="crumb-sep">/</li>
+  <li>goals</li>
+  <li class="crumb-sep">·</li>
+  <li><a href="{{ url_for('jobs', profile=profile) }}">back to jobs</a></li>
+{% endblock %}
+{% block body %}
+  <h1>Job-type goals: {{ profile }}</h1>
+  <p class="muted">
+    What kind of job {{ profile }} is looking for. This is a separate axis from
+    the match score — listings get flagged on- or off-goal, but nothing is
+    hidden or re-ranked. {% if not exists %}No goals set yet; saving creates
+    <code>profiles/{{ profile }}.goals.json</code>.{% endif %}
+  </p>
+
+  <form method="post" class="card">
+    <label>Employment type
+      <select name="employment_type">
+        <option value="" {{ 'selected' if not employment_type }} disabled>Choose…</option>
+        {% for e in employment_types %}
+          <option value="{{ e }}" {{ 'selected' if e == employment_type }}>{{ e }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <fieldset>
+      <legend>Work arrangement preference</legend>
+      <p class="muted" style="font-size:0.82rem; margin-top:0">
+        Rank the arrangements you'd accept (1 = most preferred). Leave an
+        arrangement blank to treat it as off-goal.
+      </p>
+      {% for arr in arrangements %}
+        <label class="row" style="gap:0.6rem; margin-bottom:0.4rem">
+          <select name="rank_{{ arr }}" style="width:auto; margin:0">
+            <option value="" {{ 'selected' if arr not in ranks }}>—</option>
+            {% for n in range(1, arrangements|length + 1) %}
+              <option value="{{ n }}" {{ 'selected' if ranks.get(arr) == n }}>{{ n }}</option>
+            {% endfor %}
+          </select>
+          <span>{{ arr }}</span>
+        </label>
+      {% endfor %}
+    </fieldset>
+
+    <label>Notes (optional)
+      <textarea name="notes" rows="3" placeholder="e.g. Already employed full-time; seeking a secondary part-time remote role.">{{ notes }}</textarea>
+    </label>
+
+    <button type="submit" style="width:auto; margin:0">Save goals</button>
+  </form>
+{% endblock %}

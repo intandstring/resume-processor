@@ -22,6 +22,13 @@
       <span class="pill">{{ status }}</span>
       {% if applied_date %}<span class="muted">applied {{ applied_date }}</span>{% endif %}
     </p>
+    {% if match.goal_fit %}
+      {% set fit = match.goal_fit.fit %}
+      <p class="row" style="margin-top:-0.75rem; margin-bottom:1.5rem">
+        <span class="fit {{ fit }}">{{ {'match': '✓ on-goal', 'partial': '~ partial', 'mismatch': '✗ off-goal'}[fit] }}</span>
+        <span class="muted">{{ match.goal_fit.reason }}</span>
+      </p>
+    {% endif %}
   {% endif %}
 
   <div class="two-col">

@@ -6,6 +6,8 @@
   <li class="crumb-sep">/</li>
   <li>jobs</li>
   <li class="crumb-sep">·</li>
+  <li><a href="{{ url_for('goals_view', profile=profile) }}">goals</a></li>
+  <li class="crumb-sep">·</li>
   <li><a href="{{ url_for('profile_view', profile=profile) }}">edit profile</a></li>
 {% endblock %}
 {% block body %}
@@ -55,6 +57,12 @@
                 <strong>{{ r.title }}</strong><br>
                 <span class="muted">{{ r.company }}</span><br>
                 <span class="muted" style="font-size:0.75rem">{{ r.slug }}</span>
+                {% if r.goal_fit %}
+                  {% set fit = r.goal_fit.fit %}
+                  <br><span class="fit {{ fit }}" title="{{ r.goal_fit.reason }}">
+                    {{ {'match': '✓ on-goal', 'partial': '~ partial', 'mismatch': '✗ off-goal'}[fit] }}
+                  </span>
+                {% endif %}
                 <form id="track-{{ r.slug }}" method="post" action="{{ url_for('track', profile=profile, slug=r.slug) }}"></form>
               </td>
               <td>

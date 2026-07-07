@@ -81,13 +81,21 @@ duplicate pipeline logic or bypass the no-fabrication rules.
      (`html_to_text`, capped at 15k chars); `.html` files go through the same
      stripper; other files use `common.load_resume_text`.
   2. Distills the raw text into structured markdown via `call_claude_json`
-     (`DISTILL_SCHEMA`: `title`, `company`, `markdown`) and writes it to
-     `job_listings/<slug>.md`. `slug` comes from the URL path segment / netloc
-     or the local filename (`slug_for_source`).
+     (`DISTILL_SCHEMA`: `title`, `company`, `markdown`, `employment_type`,
+     `work_arrangement`) and writes it to `job_listings/<slug>.md` — employment
+     type / arrangement go in as `**Employment type:**` / `**Work arrangement:**`
+     labeled lines, recovered on reuse by `metadata_from_markdown` (defaulting
+     to `unknown` for listing files distilled before this existed). `slug` comes
+     from the URL path segment / netloc or the local filename (`slug_for_source`).
   3. Scores profile-vs-listing fit via a second `call_claude_json`
      (`MATCH_SCHEMA`: `score` 0–100, `summary`, `matched_strengths`, `gaps`)
      and writes `resumes/<profile>/<slug>/match.md` (human-readable) and
-     `match.json` (machine-readable, consumed by `rank_jobs.py`).
+     `match.json` (machine-readable, consumed by `rank_jobs.py`). If the profile
+     has a goals file, it also computes a deterministic **goal fit**
+     (`common.compute_goal_fit`, no API call) from the listing's employment type
+     / arrangement and stores it under a `goal_fit` key in `match.json` / a
+     "Goal Fit" section in `match.md`. Goal fit is a *separate axis* from the
+     0–100 score — it never changes the score or the ranking, only annotates.
   - Re-running reuses the existing `job_listings/<slug>.md` (skips the fetch +
     distill call) unless `--force` is passed; it always re-scores.
 - `rank_jobs.py` — globs `resumes/<profile>/*/match.json`, sorts by `score`
@@ -130,6 +138,17 @@ Multiple people can share this repo without touching each other's files:
 - `profiles/<name>.{md,docx,txt}` — one master resume per person. This is
   the only place real experience lives; put everything true and complete
   in there. Contents are gitignored except `example_profile.md`.
+- `profiles/<name>.goals.json` — optional per-profile **job-type goals**
+  (what *kind* of job this profile is after, distinct from qualification fit):
+  `employment_type` (one of `common.EMPLOYMENT_TYPES`),
+  `arrangement_preference` (ordered subset of `common.WORK_ARRANGEMENTS`;
+  first = most preferred, anything not listed is off-goal), and free-text
+  `notes`. Loaded/validated via `common.load_goals`, written via
+  `common.save_goals` (the single shared validator — don't hand-write the
+  file elsewhere). Absent → goal fit is skipped entirely (fully backward
+  compatible). Contents gitignored except `example_profile.goals.json`
+  (a format reference); real goals are created/edited via the web UI's
+  `/<profile>/goals` editor.
 - Every CLI takes `--profile <name>` (required) to select which profile to use.
 - `resumes/<profile>/...` — generated output, namespaced per profile so
   outputs never collide. Contents are gitignored.
@@ -170,8 +189,11 @@ calls, so don't expose it.
   title/company/score but never clobbers the user's status/notes). Statuses
   are the fixed `tracker.STATUSES` list.
 - **Routes.** Read/track (no API calls): `/` profile list, `/<profile>/jobs`
-  ranked dashboard, `/<profile>/jobs/<slug>/track` status+notes,
-  `/<profile>/profile` view/edit. Generation (each spends API credits):
+  ranked dashboard (rows show a goal-fit badge when the profile has goals),
+  `/<profile>/jobs/<slug>/track` status+notes, `/<profile>/profile` view/edit,
+  `/<profile>/goals` — the structured form that creates/edits
+  `profiles/<profile>.goals.json` (reads `common.load_goals`, writes
+  `common.save_goals`; no API calls). Generation (each spends API credits):
   `/<profile>/jobs/<slug>` detail page, `/<profile>/jobs/<slug>/generate/{resume,
   cover-letter,answers}` (POST), and `/<profile>/files/<name>` download
   (served via `send_from_directory` from `resumes/<profile>/`, which blocks
@@ -221,7 +243,8 @@ rank_jobs.py           list scored listings for a profile, best match first
 tailor.py             tailored resume PDF CLI
 cover_letter.py        tailored cover letter PDF CLI
 answer_questions.py    draft Q&A answers CLI
-profiles/              one master resume per person (gitignored contents)
+profiles/              one master resume per person (gitignored contents);
+                       optional <name>.goals.json sidecar holds job-type goals
 job_listings/           distilled/pasted-in job descriptions, shared across profiles
 questions/              custom application question files, shared across profiles
 resumes/                generated output, namespaced per profile (gitignored contents)
