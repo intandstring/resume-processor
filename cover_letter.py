@@ -4,11 +4,19 @@ import sys
 from pathlib import Path
 
 from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate
 
-from common import call_claude_text, load_resume_text, resolve_profile, resume_dir
+from common import (
+    BASE_FONT,
+    call_claude_text,
+    load_resume_text,
+    pdf_text,
+    register_fonts,
+    resolve_profile,
+    resume_dir,
+)
 
 TONE_GUIDANCE = {
     "professional": "Professional and polished, confident but not boastful.",
@@ -25,6 +33,7 @@ Rules:
 - Write 250-400 words.
 - Tone: {tone_guidance}
 - Do not include a letterhead, date, or address block. Start directly with "Dear ..." and end with a sign-off and the candidate's name.
+- Write in the same language as the candidate's resume. When that language is Chinese, use Traditional Chinese characters (繁體中文) throughout — never Simplified.
 - Respond with only the letter text, nothing else (no preamble, no markdown).
 """
 
@@ -34,8 +43,10 @@ def build_user_content(resume_text: str, job_text: str) -> str:
 
 
 def render_pdf(letter_text: str, output_path: Path) -> None:
-    styles = getSampleStyleSheet()
-    body_style = ParagraphStyle("Body", parent=styles["Normal"], fontSize=11, leading=16, spaceAfter=12)
+    register_fonts()
+    body_style = ParagraphStyle(
+        "Body", fontName=BASE_FONT, fontSize=11, leading=16, spaceAfter=12,
+    )
 
     doc = SimpleDocTemplate(
         str(output_path),
@@ -46,7 +57,11 @@ def render_pdf(letter_text: str, output_path: Path) -> None:
         rightMargin=1 * inch,
     )
     paragraphs = [p.strip() for p in letter_text.strip().split("\n\n") if p.strip()]
-    story = [Paragraph(p.replace("\n", "<br/>"), body_style) for p in paragraphs]
+    # pdf_text() escapes each paragraph and CJK-tags it; re-insert line breaks after.
+    story = [
+        Paragraph(pdf_text(p).replace("\n", "<br/>"), body_style)
+        for p in paragraphs
+    ]
     doc.build(story)
 
 

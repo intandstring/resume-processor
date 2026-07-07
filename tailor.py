@@ -3,12 +3,26 @@ import argparse
 import sys
 from pathlib import Path
 
+from reportlab.lib.colors import HexColor
+from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
 
-from common import call_claude_json, load_resume_text, resolve_profile, resume_dir
+from common import (
+    ACCENT_COLOR,
+    BASE_FONT,
+    BASE_FONT_BOLD,
+    MUTED_COLOR,
+    RULE_COLOR,
+    call_claude_json,
+    load_resume_text,
+    pdf_text,
+    register_fonts,
+    resolve_profile,
+    resume_dir,
+)
 
 SYSTEM_PROMPT = """You are an expert resume writer helping a real candidate tailor their resume to a specific job listing.
 
@@ -24,6 +38,11 @@ Length and formatting (this renders to a single-column, ATS-parseable PDF):
 - Keep each bullet to 1-2 lines. Start every bullet with a strong past-tense action verb and quantify impact where the candidate's real experience supports it (never invent numbers).
 - Keep the summary to 2-3 sentences focused on this job listing.
 - Respond with the tailored resume as JSON matching the provided schema.
+
+Language:
+- Write in the same language as the candidate's resume. When that language is
+  Chinese, use Traditional Chinese characters (繁體中文) throughout — never
+  Simplified. Do not translate content into another language.
 """
 
 RESUME_SCHEMA = {
@@ -75,46 +94,90 @@ def build_user_content(resume_text: str, job_text: str) -> str:
     )
 
 
+def _styles() -> dict:
+    """ParagraphStyles for the resume, using the bundled Unicode fonts."""
+    accent = HexColor(ACCENT_COLOR)
+    muted = HexColor(MUTED_COLOR)
+    name = ParagraphStyle(
+        "ResumeName", fontName=BASE_FONT_BOLD, fontSize=22, leading=25,
+        textColor=accent, spaceAfter=2, alignment=TA_LEFT,
+    )
+    contact = ParagraphStyle(
+        "Contact", fontName=BASE_FONT, fontSize=9.5, leading=13,
+        textColor=muted, spaceAfter=4,
+    )
+    heading = ParagraphStyle(
+        "SectionHeading", fontName=BASE_FONT_BOLD, fontSize=11.5, leading=14,
+        textColor=accent, spaceBefore=13, spaceAfter=3,
+    )
+    body = ParagraphStyle(
+        "Body", fontName=BASE_FONT, fontSize=10, leading=14, spaceAfter=2,
+    )
+    job = ParagraphStyle(
+        "JobHeader", fontName=BASE_FONT, fontSize=10.5, leading=14, spaceBefore=6,
+    )
+    bullet = ParagraphStyle(
+        "Bullet", fontName=BASE_FONT, fontSize=10, leading=13.5,
+        leftIndent=13, bulletIndent=2, spaceAfter=2, textColor=HexColor("#222222"),
+    )
+    return {"name": name, "contact": contact, "heading": heading,
+            "body": body, "job": job, "bullet": bullet}
+
+
+def _section(title: str, style: ParagraphStyle) -> list:
+    """A section heading followed by a thin accent rule."""
+    return [
+        Paragraph(title.upper(), style),
+        HRFlowable(width="100%", thickness=0.75, color=HexColor(RULE_COLOR),
+                   spaceBefore=1, spaceAfter=5),
+    ]
+
+
 def render_pdf(data: dict, output_path: Path) -> None:
-    styles = getSampleStyleSheet()
-    name_style = ParagraphStyle("ResumeName", parent=styles["Title"], fontSize=18, spaceAfter=2)
-    contact_style = ParagraphStyle("Contact", parent=styles["Normal"], fontSize=10, spaceAfter=12)
-    heading_style = ParagraphStyle("SectionHeading", parent=styles["Heading2"], spaceBefore=14, spaceAfter=6)
-    body_style = styles["Normal"]
-    bullet_style = ParagraphStyle("Bullet", parent=styles["Normal"], leftIndent=14, spaceAfter=2)
+    register_fonts()
+    s = _styles()
 
     doc = SimpleDocTemplate(
         str(output_path),
         pagesize=letter,
-        topMargin=0.6 * inch,
-        bottomMargin=0.6 * inch,
-        leftMargin=0.75 * inch,
-        rightMargin=0.75 * inch,
+        title=f"{data.get('name', 'Resume')} — Resume",
+        topMargin=0.55 * inch,
+        bottomMargin=0.55 * inch,
+        leftMargin=0.7 * inch,
+        rightMargin=0.7 * inch,
     )
 
     story = [
-        Paragraph(data["name"], name_style),
-        Paragraph(data["contact_line"], contact_style),
-        Paragraph("Summary", heading_style),
-        Paragraph(data["summary"], body_style),
+        Paragraph(pdf_text(data["name"], bold=True), s["name"]),
+        Paragraph(pdf_text(data["contact_line"]), s["contact"]),
     ]
 
-    if data.get("skills"):
-        story.append(Paragraph("Skills", heading_style))
-        story.append(Paragraph(", ".join(data["skills"]), body_style))
-
-    if data.get("experience"):
-        story.append(Paragraph("Experience", heading_style))
-        for job in data["experience"]:
-            story.append(Paragraph(f"<b>{job['title']}</b> — {job['company']} ({job['dates']})", body_style))
-            for bullet in job.get("bullets", []):
-                story.append(Paragraph(f"• {bullet}", bullet_style))
-            story.append(Spacer(1, 6))
+    # Section order: Professional Summary, Education, Experience, Skills.
+    story += _section("Professional Summary", s["heading"])
+    story.append(Paragraph(pdf_text(data["summary"]), s["body"]))
 
     if data.get("education"):
-        story.append(Paragraph("Education", heading_style))
+        story += _section("Education", s["heading"])
         for edu in data["education"]:
-            story.append(Paragraph(f"{edu['degree']} — {edu['institution']} ({edu['dates']})", body_style))
+            line = f"<b>{pdf_text(edu['degree'], bold=True)}</b>, {pdf_text(edu['institution'])}"
+            if edu.get("dates"):
+                line += f' &nbsp;·&nbsp; <font color="{MUTED_COLOR}">{pdf_text(edu["dates"])}</font>'
+            story.append(Paragraph(line, s["body"]))
+
+    if data.get("experience"):
+        story += _section("Experience", s["heading"])
+        for job in data["experience"]:
+            header = f"<b>{pdf_text(job['title'], bold=True)}</b>, {pdf_text(job['company'])}"
+            if job.get("dates"):
+                header += f' &nbsp;·&nbsp; <font color="{MUTED_COLOR}">{pdf_text(job["dates"])}</font>'
+            story.append(Paragraph(header, s["job"]))
+            for b in job.get("bullets", []):
+                story.append(Paragraph(pdf_text(b), s["bullet"], bulletText="•"))
+            story.append(Spacer(1, 4))
+
+    if data.get("skills"):
+        story += _section("Skills", s["heading"])
+        story.append(Paragraph(" · ".join(pdf_text(sk) for sk in data["skills"]), s["body"]))
 
     doc.build(story)
 
