@@ -17,13 +17,13 @@ RESUMES_DIR = Path("resumes")
 # ReportLab's built-in fonts (Helvetica/Times) contain no CJK glyphs, so any
 # Chinese/Japanese/Korean text renders blank. We bundle Unicode TrueType fonts
 # in fonts/ and register them for every PDF: Noto Sans (Latin, with a real bold)
-# plus Noto Sans SC for CJK. ReportLab subsets on embed, so output PDFs stay
-# small regardless of the (large) CJK source font.
+# plus Noto Sans TC (Traditional Chinese) for CJK. ReportLab subsets on embed,
+# so output PDFs stay small regardless of the (large) CJK source font.
 FONTS_DIR = Path(__file__).resolve().parent / "fonts"
 BASE_FONT = "NotoSans"          # Latin body/regular
 BASE_FONT_BOLD = "NotoSans-Bold"
-CJK_FONT = "NotoSansSC"         # CJK fallback (regular)
-CJK_FONT_BOLD = "NotoSansSC-Bold"  # CJK bold (name, headings, job titles)
+CJK_FONT = "NotoSansTC"         # CJK fallback (Traditional Chinese, regular)
+CJK_FONT_BOLD = "NotoSansTC-Bold"  # CJK bold (name, headings, job titles)
 
 # Shared palette so resume/cover-letter PDFs look consistent.
 ACCENT_COLOR = "#1F3A5F"        # deep navy for name + section headings
@@ -48,8 +48,8 @@ def register_fonts() -> None:
 
     pdfmetrics.registerFont(TTFont(BASE_FONT, str(FONTS_DIR / "NotoSans-Regular.ttf")))
     pdfmetrics.registerFont(TTFont(BASE_FONT_BOLD, str(FONTS_DIR / "NotoSans-Bold.ttf")))
-    pdfmetrics.registerFont(TTFont(CJK_FONT, str(FONTS_DIR / "NotoSansSC-Regular.ttf")))
-    pdfmetrics.registerFont(TTFont(CJK_FONT_BOLD, str(FONTS_DIR / "NotoSansSC-Bold.ttf")))
+    pdfmetrics.registerFont(TTFont(CJK_FONT, str(FONTS_DIR / "NotoSansTC-Regular.ttf")))
+    pdfmetrics.registerFont(TTFont(CJK_FONT_BOLD, str(FONTS_DIR / "NotoSansTC-Bold.ttf")))
     # So a paragraph in either family can use <b>...</b> for bold runs.
     registerFontFamily(BASE_FONT, normal=BASE_FONT, bold=BASE_FONT_BOLD)
     registerFontFamily(CJK_FONT, normal=CJK_FONT, bold=CJK_FONT_BOLD)

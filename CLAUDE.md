@@ -60,7 +60,9 @@ duplicate pipeline logic or bypass the no-fabrication rules.
   single-column, no tables — keeps them ATS-parseable.
 - **Fonts / CJK support.** ReportLab's built-in fonts have no CJK glyphs, so
   PDFs use the bundled Unicode TrueType fonts in `fonts/` (Noto Sans + Noto
-  Sans SC), registered via `common.register_fonts()` (idempotent; call before
+  Sans TC — Traditional Chinese; the resume/cover-letter prompts also ask Claude
+  to write Chinese in Traditional characters), registered via
+  `common.register_fonts()` (idempotent; call before
   building any PDF). Route every model-produced string through
   `common.pdf_text()` before placing it in paragraph markup — it XML-escapes
   the text (so `&`/`<`/`>` don't corrupt the markup) and wraps CJK runs in the

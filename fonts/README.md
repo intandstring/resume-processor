@@ -10,18 +10,23 @@ Chinese/Japanese/Korean text renders blank.
 | --- | --- |
 | `NotoSans-Regular.ttf` | Latin body text |
 | `NotoSans-Bold.ttf` | Latin bold (name, headings, job titles) |
-| `NotoSansSC-Regular.ttf` | CJK fallback — `pdf_text()` wraps CJK runs in this face |
+| `NotoSansTC-Regular.ttf` | CJK fallback — `pdf_text()` wraps CJK runs in this face |
+| `NotoSansTC-Bold.ttf` | CJK bold (name, headings, job titles) |
+
+Chinese uses **Noto Sans TC (Traditional Chinese)** so glyphs render in
+traditional forms. The generators' system prompts also instruct Claude to write
+Chinese in Traditional characters (繁體中文) rather than Simplified.
 
 **Why not the official "Noto Sans CJK"?** It ships as CFF/OpenType (`.otf`/`.ttc`),
 which ReportLab cannot embed (it requires TrueType `glyf` outlines). The bundled
-`NotoSansSC-Regular.ttf` is a static Regular instance generated from Google's
-variable `NotoSansSC[wght].ttf` via `fonttools`, which is TrueType and embeds fine.
-ReportLab subsets fonts on embed, so generated PDFs stay small despite the ~10 MB
-source file.
+`NotoSansTC-*.ttf` files are static Regular/Bold instances generated from Google's
+variable `NotoSansTC[wght].ttf` via `fonttools`, which is TrueType and embeds fine.
+ReportLab subsets fonts on embed, so generated PDFs stay small despite the ~11 MB
+source files.
 
 ## Licensing
 
 Noto fonts are licensed under the SIL Open Font License, Version 1.1 (see
 `OFL.txt`). Copyright the Noto Project Authors (https://github.com/notofonts).
 Sources: https://github.com/notofonts/notofonts.github.io (Noto Sans) and
-https://github.com/notofonts/noto-cjk (Noto Sans SC).
+https://github.com/notofonts/noto-cjk (Noto Sans TC).

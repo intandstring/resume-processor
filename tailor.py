@@ -38,6 +38,11 @@ Length and formatting (this renders to a single-column, ATS-parseable PDF):
 - Keep each bullet to 1-2 lines. Start every bullet with a strong past-tense action verb and quantify impact where the candidate's real experience supports it (never invent numbers).
 - Keep the summary to 2-3 sentences focused on this job listing.
 - Respond with the tailored resume as JSON matching the provided schema.
+
+Language:
+- Write in the same language as the candidate's resume. When that language is
+  Chinese, use Traditional Chinese characters (繁體中文) throughout — never
+  Simplified. Do not translate content into another language.
 """
 
 RESUME_SCHEMA = {
@@ -147,12 +152,17 @@ def render_pdf(data: dict, output_path: Path) -> None:
         Paragraph(pdf_text(data["contact_line"]), s["contact"]),
     ]
 
-    story += _section("Summary", s["heading"])
+    # Section order: Professional Summary, Education, Experience, Skills.
+    story += _section("Professional Summary", s["heading"])
     story.append(Paragraph(pdf_text(data["summary"]), s["body"]))
 
-    if data.get("skills"):
-        story += _section("Skills", s["heading"])
-        story.append(Paragraph(" · ".join(pdf_text(sk) for sk in data["skills"]), s["body"]))
+    if data.get("education"):
+        story += _section("Education", s["heading"])
+        for edu in data["education"]:
+            line = f"<b>{pdf_text(edu['degree'], bold=True)}</b>, {pdf_text(edu['institution'])}"
+            if edu.get("dates"):
+                line += f' &nbsp;·&nbsp; <font color="{MUTED_COLOR}">{pdf_text(edu["dates"])}</font>'
+            story.append(Paragraph(line, s["body"]))
 
     if data.get("experience"):
         story += _section("Experience", s["heading"])
@@ -165,13 +175,9 @@ def render_pdf(data: dict, output_path: Path) -> None:
                 story.append(Paragraph(pdf_text(b), s["bullet"], bulletText="•"))
             story.append(Spacer(1, 4))
 
-    if data.get("education"):
-        story += _section("Education", s["heading"])
-        for edu in data["education"]:
-            line = f"<b>{pdf_text(edu['degree'], bold=True)}</b>, {pdf_text(edu['institution'])}"
-            if edu.get("dates"):
-                line += f' &nbsp;·&nbsp; <font color="{MUTED_COLOR}">{pdf_text(edu["dates"])}</font>'
-            story.append(Paragraph(line, s["body"]))
+    if data.get("skills"):
+        story += _section("Skills", s["heading"])
+        story.append(Paragraph(" · ".join(pdf_text(sk) for sk in data["skills"]), s["body"]))
 
     doc.build(story)
 
