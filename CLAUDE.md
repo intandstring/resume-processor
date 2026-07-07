@@ -49,6 +49,8 @@ duplicate pipeline logic or bypass the no-fabrication rules.
     guaranteed structured output (not manual markdown-fence stripping)
   - `call_claude_text(...)` — plain text completion (used for cover letters
     and `build_profile.py`)
+  - `register_fonts()` / `pdf_text(text)` — PDF font setup + CJK-safe markup
+    (see the fonts note below)
 - Model: `claude-opus-4-8` (`common.MODEL`). Don't downgrade without being
   asked explicitly.
 - `ANTHROPIC_API_KEY` comes from the environment or a local `.env` file
@@ -56,6 +58,17 @@ duplicate pipeline logic or bypass the no-fabrication rules.
   Never hardcode a key or read it from anywhere else.
 - PDFs are rendered with `reportlab` (`SimpleDocTemplate` + `Paragraph`),
   single-column, no tables — keeps them ATS-parseable.
+- **Fonts / CJK support.** ReportLab's built-in fonts have no CJK glyphs, so
+  PDFs use the bundled Unicode TrueType fonts in `fonts/` (Noto Sans + Noto
+  Sans SC), registered via `common.register_fonts()` (idempotent; call before
+  building any PDF). Route every model-produced string through
+  `common.pdf_text()` before placing it in paragraph markup — it XML-escapes
+  the text (so `&`/`<`/`>` don't corrupt the markup) and wraps CJK runs in the
+  CJK font so Chinese/Japanese/Korean actually render. Build intentional
+  `<b>`/`<br/>` markup *around* the `pdf_text()` result, not through it. Don't
+  swap in the official Noto Sans CJK `.otf`/`.ttc` — ReportLab can't embed CFF
+  outlines; the bundled SC file is a TrueType static instance (see
+  `fonts/README.md`).
 
 ## add_job_listing.py / rank_jobs.py (listing-intake + ranking stage)
 

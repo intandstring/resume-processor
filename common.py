@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from pathlib import Path
 
 import anthropic
@@ -11,6 +12,82 @@ load_dotenv()
 MODEL = "claude-opus-4-8"
 
 RESUMES_DIR = Path("resumes")
+
+# --- PDF fonts & styling -------------------------------------------------
+# ReportLab's built-in fonts (Helvetica/Times) contain no CJK glyphs, so any
+# Chinese/Japanese/Korean text renders blank. We bundle Unicode TrueType fonts
+# in fonts/ and register them for every PDF: Noto Sans (Latin, with a real bold)
+# plus Noto Sans SC for CJK. ReportLab subsets on embed, so output PDFs stay
+# small regardless of the (large) CJK source font.
+FONTS_DIR = Path(__file__).resolve().parent / "fonts"
+BASE_FONT = "NotoSans"          # Latin body/regular
+BASE_FONT_BOLD = "NotoSans-Bold"
+CJK_FONT = "NotoSansSC"         # CJK fallback (regular)
+CJK_FONT_BOLD = "NotoSansSC-Bold"  # CJK bold (name, headings, job titles)
+
+# Shared palette so resume/cover-letter PDFs look consistent.
+ACCENT_COLOR = "#1F3A5F"        # deep navy for name + section headings
+MUTED_COLOR = "#4A4A4A"         # secondary text (contact line, dates)
+RULE_COLOR = "#B8C2D0"          # thin section-underline rules
+
+_fonts_registered = False
+
+
+def register_fonts() -> None:
+    """Register the bundled Unicode fonts with ReportLab (idempotent).
+
+    Call once before building any PDF. Sets up a NotoSans family so `<b>` maps
+    to the real bold face, plus NotoSansSC for CJK glyphs.
+    """
+    global _fonts_registered
+    if _fonts_registered:
+        return
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.pdfmetrics import registerFontFamily
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    pdfmetrics.registerFont(TTFont(BASE_FONT, str(FONTS_DIR / "NotoSans-Regular.ttf")))
+    pdfmetrics.registerFont(TTFont(BASE_FONT_BOLD, str(FONTS_DIR / "NotoSans-Bold.ttf")))
+    pdfmetrics.registerFont(TTFont(CJK_FONT, str(FONTS_DIR / "NotoSansSC-Regular.ttf")))
+    pdfmetrics.registerFont(TTFont(CJK_FONT_BOLD, str(FONTS_DIR / "NotoSansSC-Bold.ttf")))
+    # So a paragraph in either family can use <b>...</b> for bold runs.
+    registerFontFamily(BASE_FONT, normal=BASE_FONT, bold=BASE_FONT_BOLD)
+    registerFontFamily(CJK_FONT, normal=CJK_FONT, bold=CJK_FONT_BOLD)
+    _fonts_registered = True
+
+
+# CJK Unified + Ext-A, compatibility ideographs, CJK punctuation and full/half-
+# width forms — the runs that must render in CJK_FONT rather than the Latin face.
+_CJK_RE = re.compile(r"[　-〿㐀-䶿一-鿿豈-﫿＀-￯]+")
+
+
+def _xml_escape(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def pdf_text(text: str, bold: bool = False) -> str:
+    """Make an untrusted string safe for a ReportLab Paragraph and CJK-aware.
+
+    XML-escapes the text (so `&`, `<`, `>` in model output don't corrupt the
+    markup) and wraps CJK runs in the CJK font so they actually render. Use this
+    on every model-produced field before placing it into paragraph markup; build
+    any intentional <b>/<br/> markup *around* the result.
+
+    Pass ``bold=True`` when the field sits in a bold context (the name, section
+    job titles) so CJK runs use the bold face — the Latin bold comes from the
+    surrounding style/`<b>`, but CJK weight has to be selected by font here.
+    """
+    if not text:
+        return ""
+    cjk_font = CJK_FONT_BOLD if bold else CJK_FONT
+    parts = []
+    last = 0
+    for m in _CJK_RE.finditer(text):
+        parts.append(_xml_escape(text[last:m.start()]))
+        parts.append(f'<font name="{cjk_font}">{_xml_escape(m.group())}</font>')
+        last = m.end()
+    parts.append(_xml_escape(text[last:]))
+    return "".join(parts)
 
 
 def resume_dir(profile: str, slug: str) -> Path:
