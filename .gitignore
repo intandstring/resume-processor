@@ -12,6 +12,7 @@ job_listings/*.md
 profiles/*
 !profiles/.gitkeep
 !profiles/example_profile.md
+!profiles/example_profile.goals.json
 
 resumes/*
 !resumes/.gitkeep

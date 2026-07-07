@@ -27,7 +27,13 @@ from flask import (
 )
 
 import tracker
-from common import resume_dir
+from common import (
+    EMPLOYMENT_TYPES,
+    WORK_ARRANGEMENTS,
+    load_goals,
+    resume_dir,
+    save_goals,
+)
 from add_job_listing import add_listing, is_url
 from answer_questions import generate_answers, parse_questions_text
 from cover_letter import TONE_GUIDANCE, generate_cover_letter
@@ -239,6 +245,54 @@ def download(profile: str, filename: str):
     # send_from_directory rejects path-traversal (../) against the resolved dir.
     directory = (Path("resumes") / profile).resolve()
     return send_from_directory(directory, filename)
+
+
+@app.route("/<profile>/goals", methods=["GET", "POST"])
+def goals_view(profile: str):
+    """View/edit a profile's job-type goals (the create+edit path for the sidecar).
+
+    GET renders a structured form (prefilled if profiles/<profile>.goals.json
+    exists); POST validates via common.save_goals and writes it. No API calls.
+    """
+    require_profile(profile)
+
+    if request.method == "POST":
+        # Each arrangement carries a priority rank (blank = not acceptable);
+        # sort the chosen ones by rank to build the ordered preference list.
+        ranked = []
+        for arr in WORK_ARRANGEMENTS:
+            raw = (request.form.get(f"rank_{arr}") or "").strip()
+            if raw.isdigit():
+                ranked.append((int(raw), arr))
+        ranked.sort(key=lambda t: (t[0], WORK_ARRANGEMENTS.index(t[1])))
+        data = {
+            "employment_type": request.form.get("employment_type", ""),
+            "arrangement_preference": [arr for _, arr in ranked],
+            "notes": (request.form.get("notes") or "").strip(),
+        }
+        try:
+            save_goals(profile, data)
+            flash("Goals saved.", "success")
+        except ValueError as e:
+            flash(str(e), "error")
+        return redirect(url_for("goals_view", profile=profile))
+
+    try:
+        goals = load_goals(profile)
+    except ValueError as e:
+        flash(str(e), "error")
+        goals = None
+    prefs = goals["arrangement_preference"] if goals else []
+    return render_template(
+        "goals.html",
+        profile=profile,
+        employment_type=goals["employment_type"] if goals else "",
+        employment_types=EMPLOYMENT_TYPES,
+        arrangements=WORK_ARRANGEMENTS,
+        ranks={arr: prefs.index(arr) + 1 for arr in prefs},
+        notes=goals["notes"] if goals else "",
+        exists=goals is not None,
+    )
 
 
 @app.route("/<profile>/profile", methods=["GET", "POST"])

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+from __future__ import annotations
+
 import argparse
 import json
 import re
@@ -9,7 +11,14 @@ from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from common import call_claude_json, load_resume_text, resolve_profile, resume_dir
+from common import (
+    call_claude_json,
+    compute_goal_fit,
+    load_goals,
+    load_resume_text,
+    resolve_profile,
+    resume_dir,
+)
 
 USER_AGENT = "Mozilla/5.0 (compatible; resume-tailor-bot/1.0)"
 FETCH_TIMEOUT_SECONDS = 15
@@ -22,6 +31,8 @@ Rules:
 - The input text may be messy (scraped from a webpage, with navigation/ad/footer boilerplate mixed in). Extract only the actual job posting content.
 - Reorganize into clear sections (e.g. responsibilities, requirements, nice-to-haves) but never invent requirements, responsibilities, or details that are not present in the source text.
 - If the source text seems incomplete or garbled, distill what's actually there rather than guessing at what's missing.
+- employment_type: the role's employment type — one of "full-time", "part-time", "contract", or "internship". Use "unknown" if the posting doesn't clearly state it; never guess.
+- work_arrangement: where the work happens — one of "remote", "hybrid", or "on-site". Use "unknown" if the posting doesn't clearly state it; never guess.
 - Respond with JSON matching the provided schema.
 """
 
@@ -31,8 +42,10 @@ DISTILL_SCHEMA = {
         "title": {"type": "string"},
         "company": {"type": "string"},
         "markdown": {"type": "string"},
+        "employment_type": {"type": "string"},
+        "work_arrangement": {"type": "string"},
     },
-    "required": ["title", "company", "markdown"],
+    "required": ["title", "company", "markdown", "employment_type", "work_arrangement"],
     "additionalProperties": False,
 }
 
@@ -128,7 +141,10 @@ def load_source_text(source: str) -> str:
     return load_resume_text(path)
 
 
-def render_match_markdown(data: dict, title: str, company: str) -> str:
+FIT_LABELS = {"match": "✓ on-goal", "partial": "~ partial", "mismatch": "✗ off-goal"}
+
+
+def render_match_markdown(data: dict, title: str, company: str, goal_fit: dict | None = None) -> str:
     lines = [
         f"# Match Score: {data['score']}/100",
         "",
@@ -142,19 +158,38 @@ def render_match_markdown(data: dict, title: str, company: str) -> str:
     lines += [f"- {s}" for s in data["matched_strengths"]] or ["(none identified)"]
     lines += ["", "## Gaps"]
     lines += [f"- {g}" for g in data["gaps"]] or ["(none identified)"]
+    if goal_fit:
+        label = FIT_LABELS.get(goal_fit["fit"], goal_fit["fit"])
+        lines += [
+            "",
+            "## Goal Fit",
+            f"**{label}** — {goal_fit['reason']}",
+            "",
+            f"- Employment type: {goal_fit['listing_employment_type']}",
+            f"- Work arrangement: {goal_fit['listing_work_arrangement']}",
+        ]
     return "\n".join(lines) + "\n"
 
 
-def title_company_from_markdown(job_text: str) -> tuple[str, str]:
-    """Recover title/company from an already-distilled job_listings/<slug>.md."""
-    title, company = "Unknown title", "Unknown company"
+def _labeled_line(job_text: str, label: str) -> str:
+    m = re.search(rf"^\*\*{re.escape(label)}:\*\*\s*(.+)$", job_text, re.MULTILINE)
+    return m.group(1).strip() if m else ""
+
+
+def metadata_from_markdown(job_text: str) -> dict:
+    """Recover title/company/attributes from an already-distilled listing md.
+
+    Listings distilled before employment type / work arrangement were captured
+    won't carry those labeled lines; they default to "unknown".
+    """
     first_line = job_text.splitlines()[0] if job_text.splitlines() else ""
-    if first_line.startswith("# "):
-        title = first_line[2:].strip()
-    company_match = re.search(r"^\*\*Company:\*\*\s*(.+)$", job_text, re.MULTILINE)
-    if company_match:
-        company = company_match.group(1).strip()
-    return title, company
+    title = first_line[2:].strip() if first_line.startswith("# ") else "Unknown title"
+    return {
+        "title": title,
+        "company": _labeled_line(job_text, "Company") or "Unknown company",
+        "employment_type": _labeled_line(job_text, "Employment type") or "unknown",
+        "work_arrangement": _labeled_line(job_text, "Work arrangement") or "unknown",
+    }
 
 
 def add_listing(profile: str, source: str, force: bool = False) -> dict:
@@ -173,11 +208,16 @@ def add_listing(profile: str, source: str, force: bool = False) -> dict:
     job_listing_path = job_listings_dir / f"{slug}.md"
 
     profile_text = load_resume_text(resolve_profile(profile))
+    # Load goals up front so a malformed goals file fails before the API calls.
+    goals = load_goals(profile)
 
     reused = job_listing_path.exists() and not force
     if reused:
         job_text = load_resume_text(job_listing_path)
-        title, company = title_company_from_markdown(job_text)
+        meta = metadata_from_markdown(job_text)
+        title, company = meta["title"], meta["company"]
+        employment_type = meta["employment_type"]
+        work_arrangement = meta["work_arrangement"]
     else:
         source_text = load_source_text(source)
         distilled = call_claude_json(
@@ -186,9 +226,16 @@ def add_listing(profile: str, source: str, force: bool = False) -> dict:
             DISTILL_SCHEMA,
         )
         title, company = distilled["title"], distilled["company"]
+        employment_type = distilled["employment_type"]
+        work_arrangement = distilled["work_arrangement"]
         job_listings_dir.mkdir(parents=True, exist_ok=True)
         job_listing_path.write_text(
-            f"# {title}\n\n**Company:** {company}\n\n{distilled['markdown']}\n", encoding="utf-8"
+            f"# {title}\n\n"
+            f"**Company:** {company}\n"
+            f"**Employment type:** {employment_type}\n"
+            f"**Work arrangement:** {work_arrangement}\n\n"
+            f"{distilled['markdown']}\n",
+            encoding="utf-8",
         )
         job_text = distilled["markdown"]
 
@@ -203,31 +250,33 @@ def add_listing(profile: str, source: str, force: bool = False) -> dict:
         # (which reuses it) is cheaper.
         raise RuntimeError(f"Job listing saved to {job_listing_path}, but scoring failed: {e}")
 
+    goal_fit = compute_goal_fit(goals, employment_type, work_arrangement) if goals else None
+
     match_dir = resume_dir(profile, slug)
     match_dir.mkdir(parents=True, exist_ok=True)
     match_md_path = match_dir / "match.md"
     match_json_path = match_dir / "match.json"
 
-    match_md_path.write_text(render_match_markdown(match_data, title, company), encoding="utf-8")
-    match_json_path.write_text(
-        json.dumps(
-            {
-                "slug": slug,
-                "title": title,
-                "company": company,
-                "score": match_data["score"],
-                "job_listing_path": str(job_listing_path),
-            },
-            indent=2,
-        ),
-        encoding="utf-8",
+    match_md_path.write_text(
+        render_match_markdown(match_data, title, company, goal_fit), encoding="utf-8"
     )
+    match_json = {
+        "slug": slug,
+        "title": title,
+        "company": company,
+        "score": match_data["score"],
+        "job_listing_path": str(job_listing_path),
+    }
+    if goal_fit:
+        match_json["goal_fit"] = goal_fit
+    match_json_path.write_text(json.dumps(match_json, indent=2), encoding="utf-8")
 
     return {
         "slug": slug,
         "title": title,
         "company": company,
         "score": match_data["score"],
+        "goal_fit": goal_fit,
         "job_listing_path": job_listing_path,
         "match_md_path": match_md_path,
         "match_json_path": match_json_path,
@@ -257,6 +306,9 @@ def main():
     else:
         print(f"Job listing saved to {result['job_listing_path']}")
     print(f"Match score ({result['score']}/100) written to {result['match_md_path']}")
+    if result.get("goal_fit"):
+        gf = result["goal_fit"]
+        print(f"Goal fit: {FIT_LABELS.get(gf['fit'], gf['fit'])} — {gf['reason']}")
 
 
 if __name__ == "__main__":
