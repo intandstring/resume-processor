@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from common import call_claude_json, load_resume_text, resolve_profile
+from common import call_claude_json, load_resume_text, resolve_profile, resume_dir
 
 USER_AGENT = "Mozilla/5.0 (compatible; resume-tailor-bot/1.0)"
 FETCH_TIMEOUT_SECONDS = 15
@@ -203,10 +203,10 @@ def add_listing(profile: str, source: str, force: bool = False) -> dict:
         # (which reuses it) is cheaper.
         raise RuntimeError(f"Job listing saved to {job_listing_path}, but scoring failed: {e}")
 
-    match_dir = Path("resumes") / profile
+    match_dir = resume_dir(profile, slug)
     match_dir.mkdir(parents=True, exist_ok=True)
-    match_md_path = match_dir / f"{slug}_match.md"
-    match_json_path = match_dir / f"{slug}_match.json"
+    match_md_path = match_dir / "match.md"
+    match_json_path = match_dir / "match.json"
 
     match_md_path.write_text(render_match_markdown(match_data, title, company), encoding="utf-8")
     match_json_path.write_text(

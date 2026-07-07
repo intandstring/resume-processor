@@ -11,9 +11,9 @@ raw source documents to a job-tailored application.
   (ish) step that produces the `profiles/<name>.md` all the others consume.
 - `add_job_listing.py` — ingests a job listing from a URL or local file,
   distills it into `job_listings/<slug>.md`, and scores the profile's fit
-  against it (writes `resumes/<profile>/<slug>_match.{md,json}`).
+  against it (writes `resumes/<profile>/<slug>/match.{md,json}`).
 - `rank_jobs.py` — lists the scored listings for a profile, best match first
-  (reads the `_match.json` files `add_job_listing.py` wrote; no API calls).
+  (reads the `match.json` files `add_job_listing.py` wrote; no API calls).
 - `tailor.py` — tailored ATS-friendly resume PDF.
 - `cover_letter.py` — tailored cover letter PDF.
 - `answer_questions.py` — draft answers to custom application questions.
@@ -71,11 +71,11 @@ duplicate pipeline logic or bypass the no-fabrication rules.
      or the local filename (`slug_for_source`).
   3. Scores profile-vs-listing fit via a second `call_claude_json`
      (`MATCH_SCHEMA`: `score` 0–100, `summary`, `matched_strengths`, `gaps`)
-     and writes `resumes/<profile>/<slug>_match.md` (human-readable) and
-     `_match.json` (machine-readable, consumed by `rank_jobs.py`).
+     and writes `resumes/<profile>/<slug>/match.md` (human-readable) and
+     `match.json` (machine-readable, consumed by `rank_jobs.py`).
   - Re-running reuses the existing `job_listings/<slug>.md` (skips the fetch +
     distill call) unless `--force` is passed; it always re-scores.
-- `rank_jobs.py` — globs `resumes/<profile>/*_match.json`, sorts by `score`
+- `rank_jobs.py` — globs `resumes/<profile>/*/match.json`, sorts by `score`
   descending, and prints a ranked list. Makes **no** Claude/network calls.
 - These two live at the repo root (not under `master_resume/`) and `import
   common` directly, since the root is already on `sys.path` when run from there.
@@ -121,12 +121,18 @@ Multiple people can share this repo without touching each other's files:
 - `job_listings/` and `questions/` are shared across profiles (a job listing
   is the same regardless of who's applying).
 
+All generated output for one job listing lives in a per-listing folder,
+`resumes/<profile>/<slug>/` (where `<slug>` is the job-listing-file stem),
+built via `common.resume_dir(profile, slug)`. Route every output path through
+that helper rather than reconstructing `Path("resumes") / profile / ...`.
+
 Default output paths (`-o` overrides the PDF/txt outputs; `add_job_listing.py`
 paths are derived from the slug and not overridable):
-- `resumes/<profile>/<job_listing_stem>_resume.pdf`
-- `resumes/<profile>/<job_listing_stem>_cover_letter.pdf`
-- `resumes/<profile>/<questions_stem>_answers.txt`
-- `resumes/<profile>/<slug>_match.md` and `<slug>_match.json`
+- `resumes/<profile>/<job_listing_stem>/resume.pdf`
+- `resumes/<profile>/<job_listing_stem>/cover_letter.pdf`
+- `resumes/<profile>/<job_listing_stem>/<questions_stem>_answers.txt`
+  (the web UI writes plain `answers.txt`)
+- `resumes/<profile>/<slug>/match.md` and `match.json`
 - `job_listings/<slug>.md` — distilled listing (shared across profiles)
 
 ## Web UI (app.py — local Flask layer)
@@ -142,7 +148,7 @@ calls, so don't expose it.
   callable function and have both the CLI `main()` and the route call it —
   don't copy logic into `app.py`.
 - **`tracker.py` — the one piece of genuinely new state.** The pipeline's
-  artifacts (distilled listings, `_match.json`, PDFs) stay on disk exactly as
+  artifacts (distilled listings, `match.json`, PDFs) stay on disk exactly as
   the CLIs write them. `tracker.py` adds a SQLite DB (`app.db`, gitignored)
   holding only per-`(profile, slug)` application `status` + free-text `notes`,
   seeded from the match JSON via `upsert_from_match` (which syncs

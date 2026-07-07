@@ -8,7 +8,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate
 
-from common import call_claude_text, load_resume_text, resolve_profile
+from common import call_claude_text, load_resume_text, resolve_profile, resume_dir
 
 TONE_GUIDANCE = {
     "professional": "Professional and polished, confident but not boastful.",
@@ -63,7 +63,7 @@ def generate_cover_letter(profile: str, job_listing_path, tone: str = "professio
     job_text = load_resume_text(job_listing_path)
 
     job_stem = Path(job_listing_path).stem
-    output_path = Path(output) if output else Path("resumes") / profile / f"{job_stem}_cover_letter.pdf"
+    output_path = Path(output) if output else resume_dir(profile, job_stem) / "cover_letter.pdf"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     system_prompt = SYSTEM_PROMPT_TEMPLATE.format(tone_guidance=TONE_GUIDANCE[tone])
@@ -77,7 +77,7 @@ def main():
     parser.add_argument("--profile", required=True, help="Profile name (looks up profiles/<name>.md, .docx, or .txt)")
     parser.add_argument("job_listing_path", help="Path to the job listing text file")
     parser.add_argument("--tone", choices=list(TONE_GUIDANCE), default="professional", help="Letter tone (default: professional)")
-    parser.add_argument("-o", "--output", help="Output PDF path (default: resumes/<profile>/<job_listing_stem>_cover_letter.pdf)")
+    parser.add_argument("-o", "--output", help="Output PDF path (default: resumes/<profile>/<job_listing_stem>/cover_letter.pdf)")
     args = parser.parse_args()
 
     try:
