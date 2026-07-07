@@ -4,7 +4,10 @@ __pycache__/
 *.pyc
 .env
 .idea/
+.DS_Store
 app.db
+
+job_listings/*.md
 
 profiles/*
 !profiles/.gitkeep
