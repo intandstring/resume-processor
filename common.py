@@ -12,6 +12,11 @@ from dotenv import load_dotenv
 load_dotenv()
 
 MODEL = "claude-opus-4-8"
+# Distilling a scraped posting into markdown is mechanical extraction, not a
+# judgment call — Haiku handles it well at ~1/5 the price of Opus. Everything
+# judgment-heavy (scoring, tailoring, cover letters, answers, profile
+# building) stays on MODEL.
+DISTILL_MODEL = "claude-haiku-4-5"
 
 RESUMES_DIR = Path("resumes")
 
@@ -271,17 +276,38 @@ def get_client() -> anthropic.Anthropic:
     return anthropic.Anthropic()
 
 
-def call_claude_json(system_prompt: str, user_content: str, schema: dict, max_tokens: int = 4000) -> dict:
+def _response_text(response) -> str:
+    """Extract the text block, turning truncation/refusal into a clear error.
+
+    A response cut off at max_tokens still bills for everything generated, so
+    surface it as a RuntimeError (which every CLI already catches) instead of
+    letting a half-finished JSON blob or profile slip through.
+    """
+    if response.stop_reason == "max_tokens":
+        raise RuntimeError(
+            "Claude's response was cut off by the max_tokens limit before finishing; "
+            "the output is incomplete. Raise max_tokens for this call and retry."
+        )
+    text = next((block.text for block in response.content if block.type == "text"), None)
+    if text is None:
+        raise RuntimeError(
+            f"Claude returned no text content (stop_reason: {response.stop_reason})."
+        )
+    return text
+
+
+def call_claude_json(
+    system_prompt: str, user_content: str, schema: dict, max_tokens: int = 4000, model: str = MODEL
+) -> dict:
     client = get_client()
     response = client.messages.create(
-        model=MODEL,
+        model=model,
         max_tokens=max_tokens,
         system=system_prompt,
         output_config={"format": {"type": "json_schema", "schema": schema}},
         messages=[{"role": "user", "content": user_content}],
     )
-    text = next(block.text for block in response.content if block.type == "text")
-    return json.loads(text)
+    return json.loads(_response_text(response))
 
 
 def call_claude_text(system_prompt: str, user_content: str, max_tokens: int = 2000) -> str:
@@ -292,4 +318,4 @@ def call_claude_text(system_prompt: str, user_content: str, max_tokens: int = 20
         system=system_prompt,
         messages=[{"role": "user", "content": user_content}],
     )
-    return next(block.text for block in response.content if block.type == "text")
+    return _response_text(response)

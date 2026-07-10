@@ -12,6 +12,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from common import (
+    DISTILL_MODEL,
     call_claude_json,
     compute_goal_fit,
     load_goals,
@@ -42,8 +43,14 @@ DISTILL_SCHEMA = {
         "title": {"type": "string"},
         "company": {"type": "string"},
         "markdown": {"type": "string"},
-        "employment_type": {"type": "string"},
-        "work_arrangement": {"type": "string"},
+        "employment_type": {
+            "type": "string",
+            "enum": ["full-time", "part-time", "contract", "internship", "unknown"],
+        },
+        "work_arrangement": {
+            "type": "string",
+            "enum": ["remote", "hybrid", "on-site", "unknown"],
+        },
     },
     "required": ["title", "company", "markdown", "employment_type", "work_arrangement"],
     "additionalProperties": False,
@@ -224,6 +231,7 @@ def add_listing(profile: str, source: str, force: bool = False) -> dict:
             DISTILL_SYSTEM_PROMPT,
             f"RAW JOB POSTING TEXT:\n{source_text}",
             DISTILL_SCHEMA,
+            model=DISTILL_MODEL,
         )
         title, company = distilled["title"], distilled["company"]
         employment_type = distilled["employment_type"]

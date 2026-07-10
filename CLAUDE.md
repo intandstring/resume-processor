@@ -51,8 +51,14 @@ duplicate pipeline logic or bypass the no-fabrication rules.
     and `build_profile.py`)
   - `register_fonts()` / `pdf_text(text)` — PDF font setup + CJK-safe markup
     (see the fonts note below)
-- Model: `claude-opus-4-8` (`common.MODEL`). Don't downgrade without being
-  asked explicitly.
+- Model: `claude-opus-4-8` (`common.MODEL`) for every judgment-heavy call
+  (scoring, tailoring, cover letters, answers, profile building). Don't
+  downgrade without being asked explicitly. One deliberate exception (user
+  approved 2026-07): `add_job_listing.py`'s distill step passes
+  `model=common.DISTILL_MODEL` (`claude-haiku-4-5`) — cleaning scraped HTML
+  into markdown is mechanical extraction, and Haiku does it at ~1/5 the
+  price. Keep new calls on `MODEL` unless they're similarly mechanical and
+  the user signs off.
 - `ANTHROPIC_API_KEY` comes from the environment or a local `.env` file
   (loaded via `python-dotenv`'s `load_dotenv()` at the top of `common.py`).
   Never hardcode a key or read it from anywhere else.
