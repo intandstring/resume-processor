@@ -75,7 +75,10 @@ def main():
         sys.exit(1)
 
     try:
-        profile_md = call_claude_text(build_system_prompt(example), build_user_content(sources), max_tokens=8000)
+        # The profile is meant to be exhaustive; a long career can blow past
+        # 8000 output tokens. max_tokens is a cap, not a spend, so 16000 is
+        # free headroom (and stays under the non-streaming timeout ceiling).
+        profile_md = call_claude_text(build_system_prompt(example), build_user_content(sources), max_tokens=16000)
     except RuntimeError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)

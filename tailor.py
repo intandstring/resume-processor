@@ -195,7 +195,11 @@ def generate_resume(profile: str, job_listing_path, output=None) -> tuple[Path, 
     output_path = Path(output) if output else resume_dir(profile, job_stem) / "resume.pdf"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    data = call_claude_json(SYSTEM_PROMPT, build_user_content(resume_text, job_text), RESUME_SCHEMA)
+    # max_tokens is a cap, not a spend — 8000 gives a dense two-page resume
+    # headroom without costing anything extra.
+    data = call_claude_json(
+        SYSTEM_PROMPT, build_user_content(resume_text, job_text), RESUME_SCHEMA, max_tokens=8000
+    )
     render_pdf(data, output_path)
     return output_path, data.get("gap_notes", [])
 

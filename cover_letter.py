@@ -33,6 +33,7 @@ Rules:
 - Write 250-400 words.
 - Tone: {tone_guidance}
 - Do not include a letterhead, date, or address block. Start directly with "Dear ..." and end with a sign-off and the candidate's name.
+- Address the letter to a named person only if the job listing actually names a contact; otherwise use "Dear Hiring Manager" or "Dear [Company] Team" — never invent a recipient's name.
 - Write in the same language as the candidate's resume. When that language is Chinese, use Traditional Chinese characters (繁體中文) throughout — never Simplified.
 - Respond with only the letter text, nothing else (no preamble, no markdown).
 """
