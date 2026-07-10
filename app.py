@@ -37,6 +37,7 @@ from common import (
 from add_job_listing import add_listing, is_url
 from answer_questions import generate_answers, parse_questions_text
 from cover_letter import TONE_GUIDANCE, generate_cover_letter
+from gap_report import load_gap_trends
 from rank_jobs import load_ranked
 from tailor import generate_resume
 
@@ -205,10 +206,18 @@ def job_detail(profile: str, slug: str):
 def gen_resume(profile: str, slug: str):
     require_profile(profile)
     try:
-        path, gaps = generate_resume(profile, listing_path(slug))
-        flash(f"Résumé generated: {path.name}", "success")
+        path, gaps, checks = generate_resume(profile, listing_path(slug))
+        flash(f"Résumé generated: {path.name} ({checks['page_count']} pp.)", "success")
         for note in gaps:
             flash(f"Gap to review: {note}", "gap")
+        for warning in checks["ats_warnings"]:
+            flash(f"ATS check: {warning}", "gap")
+        if checks["missing_keywords"]:
+            flash(
+                "Listing keywords not in the résumé (add only if your real "
+                "experience supports them): " + ", ".join(checks["missing_keywords"]),
+                "gap",
+            )
     except (FileNotFoundError, ValueError, RuntimeError) as e:
         flash(str(e), "error")
     return redirect(url_for("job_detail", profile=profile, slug=slug))
@@ -245,6 +254,13 @@ def download(profile: str, filename: str):
     # send_from_directory rejects path-traversal (../) against the resolved dir.
     directory = (Path("resumes") / profile).resolve()
     return send_from_directory(directory, filename)
+
+
+@app.route("/<profile>/gaps")
+def gap_report_view(profile: str):
+    """Gap themes recurring across this profile's scored listings. No API calls."""
+    require_profile(profile)
+    return render_template("gaps.html", profile=profile, report=load_gap_trends(profile))
 
 
 @app.route("/<profile>/goals", methods=["GET", "POST"])

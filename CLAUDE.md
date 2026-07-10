@@ -2,7 +2,7 @@
 
 ## What this is
 
-Resume Tailor Pipeline: six Python CLIs that use the Claude API to go from
+Resume Tailor Pipeline: seven Python CLIs that use the Claude API to go from
 raw source documents to a job-tailored application.
 
 - `master_resume/build_profile.py` — synthesizes `profiles/<name>.md` from
@@ -14,12 +14,15 @@ raw source documents to a job-tailored application.
   against it (writes `resumes/<profile>/<slug>/match.{md,json}`).
 - `rank_jobs.py` — lists the scored listings for a profile, best match first
   (reads the `match.json` files `add_job_listing.py` wrote; no API calls).
+- `gap_report.py` — aggregates the `gaps` across a profile's scored listings
+  and reports the recurring gap terms (no API calls).
 - `tailor.py` — tailored ATS-friendly resume PDF.
 - `cover_letter.py` — tailored cover letter PDF.
 - `answer_questions.py` — draft answers to custom application questions.
 
 `add_job_listing`, `tailor`, `cover_letter`, and `answer_questions` are run
-per job listing; `rank_jobs` is a read-only overview across listings.
+per job listing; `rank_jobs` and `gap_report` are read-only overviews across
+listings.
 
 **Hard rule, enforced in every system prompt:** never fabricate employers,
 titles, dates, skills, or accomplishments. Only reorder/re-word/re-emphasize
@@ -78,7 +81,7 @@ duplicate pipeline logic or bypass the no-fabrication rules.
   outlines; the bundled SC file is a TrueType static instance (see
   `fonts/README.md`).
 
-## add_job_listing.py / rank_jobs.py (listing-intake + ranking stage)
+## add_job_listing.py / rank_jobs.py / gap_report.py (listing-intake + ranking stage)
 
 - `add_job_listing.py` — takes a job listing `source` (a `http(s)://` URL or a
   local `.html`/`.txt`/`.md` file) plus `--profile`, and:
@@ -96,7 +99,10 @@ duplicate pipeline logic or bypass the no-fabrication rules.
   3. Scores profile-vs-listing fit via a second `call_claude_json`
      (`MATCH_SCHEMA`: `score` 0–100, `summary`, `matched_strengths`, `gaps`)
      and writes `resumes/<profile>/<slug>/match.md` (human-readable) and
-     `match.json` (machine-readable, consumed by `rank_jobs.py`). If the profile
+     `match.json` (machine-readable, consumed by `rank_jobs.py` and
+     `gap_report.py`; since 2026-07 it carries the full match detail —
+     `summary`, `matched_strengths`, `gaps` — older files lack those keys and
+     `gap_report.py` falls back to parsing `match.md`). If the profile
      has a goals file, it also computes a deterministic **goal fit**
      (`common.compute_goal_fit`, no API call) from the listing's employment type
      / arrangement and stores it under a `goal_fit` key in `match.json` / a
@@ -106,8 +112,33 @@ duplicate pipeline logic or bypass the no-fabrication rules.
     distill call) unless `--force` is passed; it always re-scores.
 - `rank_jobs.py` — globs `resumes/<profile>/*/match.json`, sorts by `score`
   descending, and prints a ranked list. Makes **no** Claude/network calls.
-- These two live at the repo root (not under `master_resume/`) and `import
+- `gap_report.py` — reads the same `match.json` files and aggregates their
+  `gaps` deterministically (`common.term_tokens` + `common.STOPWORDS`, **no**
+  Claude/network calls): terms/bigrams appearing in ≥2 listings' gaps are
+  "trends" — the recurring reasons this profile scores low, i.e. what to learn
+  next or surface better in the profile. Core is `load_gap_trends(profile)`,
+  shared with the web UI's `/<profile>/gaps` page.
+- These three live at the repo root (not under `master_resume/`) and `import
   common` directly, since the root is already on `sys.path` when run from there.
+
+## tailor.py (resume-generation notes)
+
+- `RESUME_SCHEMA` includes `projects` and `certifications` arrays (filled only
+  from real resume material — empty arrays otherwise, enforced in the system
+  prompt) and an `education_first` boolean the model sets only for recent
+  grads. Render order is Summary → Experience → Projects → Skills →
+  Certifications → Education; `education_first` moves Education up under the
+  summary — experienced candidates must lead with experience.
+- After rendering, `generate_resume` runs deterministic **post-generation
+  checks** (`run_resume_checks`, no API calls) and returns them as a third
+  tuple element `(output_path, gap_notes, checks)`: real page count (warns
+  above 2), a pypdf round-trip verifying ATS-critical fields (name, employers,
+  titles, degrees) survive text extraction, and `keyword_coverage` — listing
+  terms (tech-shaped tokens, mid-sentence proper nouns, or words repeated 3+
+  times, via `common.term_token_spans`) missing from the tailored resume.
+  These are review warnings for the human, never auto-edits — adding a missing
+  keyword is only legitimate when the candidate's real experience supports it.
+  The CLI prints them; the web route flashes them.
 
 ## master_resume/ (profile-building stage)
 
@@ -196,6 +227,7 @@ calls, so don't expose it.
   are the fixed `tracker.STATUSES` list.
 - **Routes.** Read/track (no API calls): `/` profile list, `/<profile>/jobs`
   ranked dashboard (rows show a goal-fit badge when the profile has goals),
+  `/<profile>/gaps` gap-trend report (renders `gap_report.load_gap_trends`),
   `/<profile>/jobs/<slug>/track` status+notes, `/<profile>/profile` view/edit,
   `/<profile>/goals` — the structured form that creates/edits
   `profiles/<profile>.goals.json` (reads `common.load_goals`, writes
@@ -246,6 +278,7 @@ master_resume/         profile-building stage (step 0)
   sources/                raw source documents (gitignored contents)
 add_job_listing.py    fetch/distill a listing (URL or file) + score profile fit
 rank_jobs.py           list scored listings for a profile, best match first
+gap_report.py          gap themes recurring across scored listings (no API calls)
 tailor.py             tailored resume PDF CLI
 cover_letter.py        tailored cover letter PDF CLI
 answer_questions.py    draft Q&A answers CLI

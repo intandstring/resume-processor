@@ -273,6 +273,12 @@ def add_listing(profile: str, source: str, force: bool = False) -> dict:
         "title": title,
         "company": company,
         "score": match_data["score"],
+        # Full match detail so downstream reads (gap_report.py's cross-listing
+        # trends) don't have to re-parse match.md. Older match.json files lack
+        # these keys; gap_report falls back to match.md for them.
+        "summary": match_data["summary"],
+        "matched_strengths": match_data["matched_strengths"],
+        "gaps": match_data["gaps"],
         "job_listing_path": str(job_listing_path),
     }
     if goal_fit:
