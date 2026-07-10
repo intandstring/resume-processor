@@ -265,6 +265,67 @@ def compute_goal_fit(goals: dict, employment_type: str, work_arrangement: str) -
     }
 
 
+# --- Deterministic term extraction (no API calls) --------------------------
+# Shared by tailor.py's keyword-coverage check and gap_report.py's gap-trend
+# aggregation. Tokenizes tech-resume text so skill names survive as single
+# terms ("C++", "C#", "Node.js", ".NET", "CI/CD"), and provides a stopword set
+# covering common English plus job-listing/gap-note boilerplate, so what's
+# left after filtering is skill/topic-shaped.
+
+_TERM_RE = re.compile(r"[A-Za-z.#+][A-Za-z0-9.#+/-]*")
+
+STOPWORDS = frozenset("""
+a about above across after all also an and any are as at be because been
+before being below between both but by can could did do does doing down
+during each etc few for from further had has have having he her here hers him
+his how i if in into is it its itself just like me more most my no nor not of
+off on once only or other our ours out over own same she should so some such
+than that the their theirs them then there these they this those through to
+too under until up very was we were what when where which while who whom why
+will with would you your yours
+ability able additional advantage applicants application apply benefits bonus
+candidate candidates career company compensation culture day days
+demonstrated description desired duties employee employees employer
+environment equal equivalent excellent experience experienced expertise
+familiar familiarity following full fully great highly hire hiring ideal
+including insurance job join knowledge level looking minimum month
+months must new nice offer opportunities opportunity paid part pay per plus
+position preferred prior proficiency proficient proven qualification
+qualifications range related relevant required requirement requirements
+responsibilities responsibility responsible role roles salary seeking similar
+skill skills someone strong success successful team teams time title track
+understanding week willing within work working world year years
+clear clearly direct directly evidence explicit explicitly gap gaps lack
+lacking lacks limited listed listing mention mentioned mentions missing none
+note resume shown shows stated
+assist build collaborate communicate contribute create define deliver
+develop drive engage ensure execute help identify implement improve lead
+maintain manage mentor optimize participate perform provide review support
+write
+""".split())
+
+
+def term_token_spans(text: str) -> list[tuple[str, int]]:
+    """(token, start_offset) for every word-ish token, in order, case preserved.
+
+    Keeps skill punctuation intact ("C++", ".NET", "CI/CD", "Node.js") while
+    stripping sentence punctuation off token ends. Stopwords are NOT removed
+    here — callers filter against STOPWORDS so they can also see adjacency
+    (bigrams) or the surrounding context (sentence position).
+    """
+    tokens = []
+    for m in _TERM_RE.finditer(text):
+        tok = m.group().rstrip(".-/")  # "Node.js." -> "Node.js"; "C++" untouched
+        if len(tok) >= 2 and any(ch.isalpha() for ch in tok):
+            tokens.append((tok, m.start()))
+    return tokens
+
+
+def term_tokens(text: str) -> list[str]:
+    """The tokens of term_token_spans(), without offsets."""
+    return [tok for tok, _ in term_token_spans(text)]
+
+
 def get_client() -> anthropic.Anthropic:
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise RuntimeError(

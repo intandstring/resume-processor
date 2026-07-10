@@ -128,6 +128,18 @@ Lists every listing scored so far for that profile, best match first — handy
 once you've run `add_job_listing.py` against a handful of postings and want
 to see which are worth pursuing.
 
+#### Gap trends across listings
+
+```bash
+python gap_report.py --profile alex
+```
+
+Aggregates the gap notes from every scored listing and shows which missing
+skills keep recurring ("Kubernetes: 5 of 8 listings") — i.e. the highest-ROI
+thing to learn next, or real experience worth surfacing more clearly in your
+profile. Pure read, no API calls. Also available in the web UI at
+`/<profile>/gaps`.
+
 ### Tailored resume
 
 ```bash
@@ -136,7 +148,11 @@ python tailor.py --profile alex job_listings/acme_swe.txt
 
 Writes `resumes/alex/acme_swe_resume.pdf` by default (override with `-o`).
 Prints any gaps between the job listing and the profile's resume so you can
-review them before applying.
+review them before applying, then runs deterministic checks on the finished
+PDF (no extra API calls): the real page count, whether the fields an ATS must
+parse (name, employers, titles) survive PDF text extraction, and which
+keywords from the listing never made it into the resume — add one only if
+your real experience supports it.
 
 ### Cover letter
 
@@ -260,6 +276,7 @@ resumes/        generated output, namespaced per profile (gitignored contents)
                   includes <slug>_match.md / .json from add_job_listing.py
 add_job_listing.py   fetches/distills a job listing and scores it against a profile
 rank_jobs.py          lists a profile's scored listings, best match first
+gap_report.py         gap themes recurring across scored listings (no API calls)
 tailor.py             tailored résumé PDF
 cover_letter.py       tailored cover letter PDF
 answer_questions.py   drafts answers to custom application questions
