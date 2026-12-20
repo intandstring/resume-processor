@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # Lowest version pyproject.toml allows, plus a current one.
-        python-version: ['3.9', '3.13']
+        # Oldest version the runners still ship (pyproject allows 3.9, now EOL), plus a current one.
+        python-version: ['3.10', '3.13']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
