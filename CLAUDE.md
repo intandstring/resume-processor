@@ -1,4 +1,4 @@
-# resume-processer — CLAUDE.md
+# resume-processor — CLAUDE.md
 
 ## What this is
 

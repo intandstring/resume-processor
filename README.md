@@ -1,4 +1,4 @@
-# resume-processer
+# Resume Processor
 
 A pipeline that helps you tailor job applications, usable two ways: a set of
 CLIs, and a local web UI (`app.py`) on top of the same code.
